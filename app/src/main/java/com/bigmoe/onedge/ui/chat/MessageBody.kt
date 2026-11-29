@@ -268,7 +268,7 @@ internal fun LinkedInlineText(
             overflow = overflow
         )
     } else {
-        // Only a short tap on a link is taken; everything else (long-press menu of the bubble, selection, scrolling)
+        // Only a short tap on a link is taken; everything else (selection, scrolling)
         // reaches the parents. ClickableText consumed every gesture, so messages with a URL lost their long-press menu.
         val uriHandler = LocalUriHandler.current
         var layout by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }

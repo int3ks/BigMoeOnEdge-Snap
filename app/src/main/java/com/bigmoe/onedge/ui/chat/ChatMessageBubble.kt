@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.DropdownMenu
@@ -92,11 +92,11 @@ fun ChatMessageBubble(
     onOpenCodeArtifact: (language: String, code: String) -> Unit = { _, _ -> },
     nativeUiEnabled: Boolean = false,
     onNativeUiAction: (String) -> Unit = {},
-    /** Long-press menu: Edit (user messages only). Null hides the entry. */
+    /** Message menu (⋮ button, right-click): Edit (user messages only). Null hides the entry. */
     onEdit: (() -> Unit)? = null,
-    /** Long-press menu and the Copy button under assistant messages. Copies the complete raw message. */
+    /** Message menu and the Copy button under assistant messages. Copies the complete raw message. */
     onCopy: (() -> Unit)? = null,
-    /** Long-press menu: answer this turn again, without editing it first. Null hides the entry. */
+    /** Message menu: answer this turn again, without editing it first. Null hides the entry. */
     onRegenerate: (() -> Unit)? = null,
     /** URLs returned by web-search/tool messages for the same user turn. */
     additionalSources: List<String> = emptyList()
@@ -114,6 +114,39 @@ fun ChatMessageBubble(
         }
     }
     val hasMenu = onEdit != null || onCopy != null || onRegenerate != null
+    var buttonMenuOpen by remember { mutableStateOf(false) }
+    // Edit / Regenerate / Copy: shown at the pointer on a right-click and under the ⋮ button.
+    val menuItems: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit = { close ->
+        if (onEdit != null) {
+            DropdownMenuItem(
+                text = { Text("Edit") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = { close(); onEdit() }
+            )
+        }
+        if (onRegenerate != null) {
+            DropdownMenuItem(
+                text = { Text("Regenerate") },
+                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                onClick = { close(); onRegenerate() }
+            )
+        }
+        if (onCopy != null) {
+            DropdownMenuItem(
+                text = { Text("Copy") },
+                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                onClick = { close(); onCopy() }
+            )
+        }
+    }
+    val menuButton: @Composable () -> Unit = {
+        Box {
+            ActionIcon(Icons.Default.MoreVert, "Message menu", MaterialTheme.colorScheme.secondary) { buttonMenuOpen = true }
+            DropdownMenu(expanded = buttonMenuOpen, onDismissRequest = { buttonMenuOpen = false }) {
+                menuItems { buttonMenuOpen = false }
+            }
+        }
+    }
     val alignment = if (isUser) Alignment.End else Alignment.Start
     val bubbleShape = if (isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
@@ -168,53 +201,43 @@ fun ChatMessageBubble(
                         }
                     )
                     .then(if (AppTheme.visualStyle == AppVisualStyle.SOLID) Modifier else appSurfaceModifier(bubbleShape, bubbleColor, strong = true))
-                    .then(if (hasMenu) Modifier.contextMenuTrigger(menu).combinedClickable(onClick = {}, onLongClick = { menu.open() }) else Modifier)
+                    // Right-click opens the menu at the pointer; long-press and drag select text (SelectionContainer below),
+                    // the ⋮ button under the bubble opens the menu with a finger.
+                    .then(if (hasMenu) Modifier.contextMenuTrigger(menu) else Modifier)
               ) {
-               // The menu opens where the bubble was right-clicked or long-pressed; this Box shares the bubble's origin.
+               // The menu opens where the bubble was right-clicked; this Box shares the bubble's origin.
                Box {
                 Column(
                     modifier = Modifier
                         .wrapContentHeight(Alignment.Top)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    MessageBody(
-                        text = text,
-                        textColor = textColor,
-                        isStreaming = isStreaming,
-                        onOpenAsArtifact = onOpenCodeArtifact,
-                        nativeUiEnabled = nativeUiEnabled,
-                        onNativeUiAction = onNativeUiAction
-                    )
+                    val body: @Composable () -> Unit = {
+                        MessageBody(
+                            text = text,
+                            textColor = textColor,
+                            isStreaming = isStreaming,
+                            onOpenAsArtifact = onOpenCodeArtifact,
+                            nativeUiEnabled = nativeUiEnabled,
+                            onNativeUiAction = onNativeUiAction
+                        )
+                    }
+                    // Words and passages can be selected and copied once the answer is complete (while it streams,
+                    // every new token would recompose the text and drop the selection).
+                    if (isStreaming) body() else androidx.compose.foundation.text.selection.SelectionContainer { body() }
                     // No separate block cursor: it appeared on its own line beneath short streamed replies.
                     // Live text updates already indicate progress without adding a stray rectangle.
                 }
-                ContextMenuAt(menu) {
-                    if (onEdit != null) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            onClick = { menu.close(); onEdit() }
-                        )
-                    }
-                    if (onRegenerate != null) {
-                        DropdownMenuItem(
-                            text = { Text("Regenerate") },
-                            leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
-                            onClick = { menu.close(); onRegenerate() }
-                        )
-                    }
-                    if (onCopy != null) {
-                        DropdownMenuItem(
-                            text = { Text("Copy") },
-                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                            onClick = { menu.close(); onCopy() }
-                        )
-                    }
-                }
+                ContextMenuAt(menu) { menuItems { menu.close() } }
                }
               }
             }
           }
+        }
+
+        if (isUser && hasMenu && text.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            menuButton()
         }
 
         toolCalls.forEach { label ->
@@ -240,7 +263,7 @@ fun ChatMessageBubble(
         }
 
         val canSpeak = !isUser && !isStreaming && text.isNotBlank()
-        if (!isUser && (stats != null || canSpeak || (onCopy != null && !isStreaming) || (sources.isNotEmpty() && !isStreaming))) {
+        if (!isUser && (stats != null || canSpeak || (hasMenu && !isStreaming) || (sources.isNotEmpty() && !isStreaming))) {
             Spacer(modifier = Modifier.height(4.dp))
             var statsExpanded by remember { mutableStateOf(false) }
             Row(
@@ -252,6 +275,7 @@ fun ChatMessageBubble(
                     ActionIcon(Icons.Default.ContentCopy, "Copy message", MaterialTheme.colorScheme.secondary, onCopy)
                 }
                 if (canSpeak) ReadAloudChip(text)
+                if (hasMenu && !isStreaming) menuButton()
                 if (stats != null && !statsExpanded) {
                     StatsChip(stats, expanded = false, onToggle = { statsExpanded = true }, modifier = Modifier.weight(1f, fill = false))
                 }
