@@ -62,6 +62,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.onFocusChanged
 import com.bigmoe.onedge.parser.ArtifactModel
 import com.bigmoe.onedge.parser.ArtifactType
 import com.bigmoe.onedge.ui.theme.AppTheme
@@ -115,6 +118,14 @@ fun ChatMessageBubble(
     }
     val hasMenu = onEdit != null || onCopy != null || onRegenerate != null
     var buttonMenuOpen by remember { mutableStateOf(false) }
+    // Compose 1.6 has no right-click menu for selected text on Android and does not expose the selection. So the
+    // bubble tracks whether its text was probably selected (a drag, long press or double click inside it while its
+    // SelectionContainer has focus; a plain click clears it) and "Copy selection" sends a copy key to the focused
+    // container, which copies exactly what Ctrl+C would. The host view is captured here: inside the menu popup
+    // LocalView is the popup's own view.
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    var selectionFocused by remember { mutableStateOf(false) }
+    var selectedByGesture by remember { mutableStateOf(false) }
     // Edit / Regenerate / Copy: shown at the pointer on a right-click and under the ⋮ button.
     val menuItems: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit = { close ->
         if (onEdit != null) {
@@ -224,11 +235,32 @@ fun ChatMessageBubble(
                     }
                     // Words and passages can be selected and copied once the answer is complete (while it streams,
                     // every new token would recompose the text and drop the selection).
-                    if (isStreaming) body() else androidx.compose.foundation.text.selection.SelectionContainer { body() }
+                    if (isStreaming) body() else androidx.compose.foundation.text.selection.SelectionContainer(
+                        Modifier
+                            .onFocusChanged { f ->
+                                selectionFocused = f.hasFocus
+                                if (!f.hasFocus) selectedByGesture = false
+                            }
+                            .pointerInput(Unit) { trackSelectionGestures { selectedByGesture = it } }
+                    ) { body() }
                     // No separate block cursor: it appeared on its own line beneath short streamed replies.
                     // Live text updates already indicate progress without adding a stray rectangle.
                 }
-                ContextMenuAt(menu) { menuItems { menu.close() } }
+                ContextMenuAt(menu) {
+                    if (selectionFocused && selectedByGesture && !isStreaming) {
+                        DropdownMenuItem(
+                            text = { Text(com.bigmoe.onedge.core.t("Copy selection")) },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                            onClick = {
+                                menu.close()
+                                for (action in intArrayOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                                    hostView.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_COPY))
+                                }
+                            }
+                        )
+                    }
+                    menuItems { menu.close() }
+                }
                }
               }
             }
@@ -567,6 +599,36 @@ private fun ReadAloudChip(text: String) {
         tint = if (speaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
         onClick = { com.bigmoe.onedge.speech.SpeechOutput.toggle(context, key, text) { issue = it } }
     )
+}
+
+/**
+ * Watches primary-button / touch gestures without consuming them and reports whether the last one probably left a
+ * text selection: a drag, a long press or a double click selects; a plain click or tap clears the selection.
+ * Right-clicks are ignored (the bubble's menu takes them).
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackSelectionGestures(onResult: (Boolean) -> Unit) {
+    var lastUp = 0L
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Press) continue
+            if (e.buttons.isSecondaryPressed) continue
+            val down = e.changes.firstOrNull() ?: continue
+            val t0 = down.uptimeMillis
+            var moved = false
+            var upTime = t0
+            while (true) {
+                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                if (!c.pressed) { upTime = c.uptimeMillis; break }
+            }
+            val held = upTime - t0 >= viewConfiguration.longPressTimeoutMillis
+            val doubleClick = t0 - lastUp < viewConfiguration.doubleTapTimeoutMillis
+            lastUp = upTime
+            onResult(moved || held || doubleClick)
+        }
+    }
 }
 
 /** Small icon-only button under an answer (copy, read aloud): saves the width the labels took on a phone. */

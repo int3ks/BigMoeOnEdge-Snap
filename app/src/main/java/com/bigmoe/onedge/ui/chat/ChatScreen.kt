@@ -121,23 +121,31 @@ fun ChatScreen(
     var regenPending by remember { mutableStateOf<Pair<String, String>?>(null) }
     // No model loaded in a chat that has been used: load the model of its last answer (or the one it was started with)
     // and send / answer again once it loads; only without such a model (new chat, file gone) ask which one.
+    // Server models ("remote:<id>") are not in the GGUF list: they come from the server store and load with loadRemote.
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val remoteStore = remember(appCtx) { (appCtx as com.bigmoe.onedge.OnEdgeApplication).container.remoteServerStore }
+    fun loadAny(path: String) {
+        if (com.bigmoe.onedge.core.RemoteServer.isRemotePath(path)) modelViewModel.loadRemote(path) else modelViewModel.requestLoad(path)
+    }
     fun loadChatModelOrAsk(messageId: String) {
         val last = uiState.messages.lastOrNull { !it.runInfo?.path.isNullOrBlank() }?.runInfo?.path
             ?: uiState.currentSession?.modelPath
-        val known = last?.takeIf { p -> modelViewModel.uiState.value.models.any { it.path == p } }
+        val known = last?.takeIf { p -> modelViewModel.uiState.value.models.any { it.path == p } || remoteStore.byPath(p) != null }
         if (known != null) {
-            modelViewModel.requestLoad(known)
+            loadAny(known)
             regenPending = messageId to known
         } else regenAsk = messageId
     }
     regenAsk?.let { messageId ->
         val modelsUi by modelViewModel.uiState.collectAsState()
+        val servers by remoteStore.servers.collectAsState()
         com.bigmoe.onedge.ui.share.ModelPickerDialog(
             title = if (messageId.isEmpty()) "No model is loaded — send with which one?" else "No model is loaded — answer with which one?",
-            models = modelsUi.models.filter { !com.bigmoe.onedge.core.ModelManager.isProjectorName(it.path) },
+            models = modelsUi.models.filter { !com.bigmoe.onedge.core.ModelManager.isProjectorName(it.path) } +
+                servers.map { com.bigmoe.onedge.core.ModelFile(path = it.path, name = it.name, sizeBytes = 0, inAppStorage = false, displayNameOverride = it.name + " (server)") },
             onPick = { path ->
                 regenAsk = null
-                modelViewModel.requestLoad(path)
+                loadAny(path)
                 regenPending = messageId to path
             },
             onDismiss = { regenAsk = null }
