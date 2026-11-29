@@ -152,9 +152,9 @@ class WebSearchTool(
     private fun executeSearxngSearch(query: String, baseUrl: String): String {
         return try {
             val cleanUrl = baseUrl.trimEnd('/')
-            if (!cleanUrl.startsWith("https://")) {
-                // Cleartext HTTP is disabled app-wide (Android default for targetSdk 28+).
-                return "Error: the SearXNG URL must start with https://"
+            if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
+                // Cleartext HTTP is allowed app-wide (usesCleartextTraffic), e.g. for a SearXNG in the LAN.
+                return "Error: the SearXNG URL must start with http:// or https://"
             }
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val url = URL("$cleanUrl/search?q=$encodedQuery&format=json")

@@ -44,6 +44,8 @@
          Galaxy S25 Ultra the "game" app's decode clocks were pinned to ~2 GHz (min = max) after ~6 s of
          load. -PbmoeAppCategory=game (or another category) adds it again from src/appCategory/ for a
          comparison; "undefined" is no valid value, so no category means no attribute. Measure per device. -->
+    <!-- usesCleartextTraffic: plain http:// is allowed app-wide (Android blocks it by default since targetSdk 28),
+         so servers in the LAN (llama.cpp on the PC, SearXNG) work without TLS. https:// works as before. -->
     <application
         android:name=".OnEdgeApplication"
         android:allowBackup="false"
@@ -55,6 +57,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.OnEdge"
+        android:usesCleartextTraffic="true"
         tools:targetApi="35">
 
         <!-- Android 12+ (targetSdk 31+) hides vendor libraries from the app's linker namespace unless they are
