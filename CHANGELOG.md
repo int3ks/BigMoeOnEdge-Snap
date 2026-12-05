@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Performance log: an app update is no longer a crash.** Installing a new APK ends the running app (Android's exit reason 16, package updated; 15, package state change); the log named it CODE_16 and counted it against the settings of the last load. Both are now named and treated like an exit by the user (also for entries already recorded as CODE_15/16). `PerfLog.exitAfter`, `PerfAnalyzer`.
+
 - **A model's MTP is no longer dropped while Row stream is switched on.** Row stream and guess ahead cannot run together, so a card's guess-ahead mode was dropped (for the global one, n-gram by default) whenever Row stream was on in Settings — even with the NPU on, where Row stream sits out anyway. The model then loaded with n-gram and its card asked for a reload after every load. Now Row stream only blocks guess ahead when it really runs (NPU off). `EngineController.load`.
 
 - **Run details for a quick check, copied by a long press.** The details under an answer (tap the model name) now also show guess ahead (off, or n-gram/MTP with accepted of drafted and the rate), Row stream with its window when it was really used, whether the NPU did the prefill (tokens), decode ms per token and how much of it waited for flash, cores busy, and at the end of the answer the cores in use, heat, throttle step and Auto cores' accepted step. A long press on the details copies model, stats line and details as plain text. `RunInfo`, `TurnVariantBar`, `ChatViewModel`.

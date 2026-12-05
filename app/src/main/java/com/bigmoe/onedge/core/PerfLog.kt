@@ -188,6 +188,9 @@ object PerfLog {
                 android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
                 android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
                 android.app.ApplicationExitInfo.REASON_OTHER -> "OTHER"
+                // An app update (installing a new APK) or a package change ends the process: not a crash.
+                15 -> "PACKAGE_STATE_CHANGE" // ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE (API 33)
+                16 -> "PACKAGE_UPDATED"      // ApplicationExitInfo.REASON_PACKAGE_UPDATED (API 33)
                 else -> "CODE_${e.reason}"
             }
             ExitNote(reason, e.importance, e.timestamp, e.description)

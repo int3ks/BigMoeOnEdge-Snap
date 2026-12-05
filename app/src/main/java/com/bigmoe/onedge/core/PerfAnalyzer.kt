@@ -34,7 +34,7 @@ object PerfAnalyzer {
     const val IDLE_SECONDS = 120L
 
     /** Exit reasons that are the user's doing, not the settings'. */
-    private val USER_EXITS = setOf("USER_REQUESTED", "USER_STOPPED", "PERMISSION_CHANGE")
+    private val USER_EXITS = setOf("USER_REQUESTED", "USER_STOPPED", "PERMISSION_CHANGE", "PACKAGE_UPDATED", "PACKAGE_STATE_CHANGE", "CODE_15", "CODE_16")
 
     /** Whether a crash entry counts against the settings it ran with: it ended while in use, not idle, not by the user. */
     fun crashInUse(d: JSONObject): Boolean =
