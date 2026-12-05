@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Hugging Face search: Q4_K_XL filter.** Unsloth's UD-Q4_K_XL files can be filtered for, and the format guide lists them (Q4_K_M with more sensitive tensors at higher precision). `ui/models/HuggingFaceCard.kt`.
+
 - **Performance log: an app update is no longer a crash.** Installing a new APK ends the running app (Android's exit reason 16, package updated; 15, package state change); the log named it CODE_16 and counted it against the settings of the last load. Both are now named and treated like an exit by the user (also for entries already recorded as CODE_15/16). `PerfLog.exitAfter`, `PerfAnalyzer`.
 
 - **A model's MTP is no longer dropped while Row stream is switched on.** Row stream and guess ahead cannot run together, so a card's guess-ahead mode was dropped (for the global one, n-gram by default) whenever Row stream was on in Settings — even with the NPU on, where Row stream sits out anyway. The model then loaded with n-gram and its card asked for a reload after every load. Now Row stream only blocks guess ahead when it really runs (NPU off). `EngineController.load`.

@@ -60,7 +60,7 @@ internal data class HfFile(val path: String, val bytes: Long)
 private data class HfRepo(val id: String, val downloads: Long, val files: List<HfFile>?, val moe: Boolean? = null, val params: Long? = null)
 
 /** Formats to filter by; matched in the file name, case-insensitive, as a whole token. */
-private val HF_FORMATS = listOf("Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "IQ4_NL", "IQ4_XS", "Q5_K_M", "Q6_K", "Q8_0", "Q3_K_M", "Q2_K", "IQ2_XS", "MXFP4")
+private val HF_FORMATS = listOf("Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "Q4_K_XL", "IQ4_NL", "IQ4_XS", "Q5_K_M", "Q6_K", "Q8_0", "Q3_K_M", "Q2_K", "IQ2_XS", "MXFP4")
 
 /** Format guide: rough estimates for this engine on a Snapdragon tablet (CPU decode, Hexagon prefill), not measurements. */
 private val HF_LEGEND = listOf(
@@ -70,6 +70,7 @@ private val HF_LEGEND = listOf(
     "IQ4_XS" to "4.25 bit · a bit slower (table lookups) · NPU no (CPU prefill) · good quality for its size",
     "Q4_K_S" to "~4.6 bit · a bit slower than Q4_0 · NPU yes · good",
     "Q4_K_M" to "~4.85 bit · slower than Q4_0 (Q4_K + Q6_K mix) · NPU yes · best of the 4-bit",
+    "Q4_K_XL" to "~5 bit · Unsloth UD: Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · a bit slower, a bit better than Q4_K_M · NPU yes (as Q4_K_M)",
     "Q5_K_M / Q6_K" to "5.7 / 6.6 bit · slower, much bigger (more flash reads) · NPU yes · near lossless",
     "Q8_0" to "8.5 bit · simple but twice the bytes of Q4 · NPU yes · lossless for practical use",
     "Q3_K_M / Q2_K" to "~3.9 / ~3 bit · small, not faster on CPU · NPU no (CPU prefill, slow) · clearly worse; only i1/UD files",
