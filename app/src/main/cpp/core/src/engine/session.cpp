@@ -1551,6 +1551,11 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
                 d.file_off = off->second;
                 d.size = sz->second;
                 d.file_idx = file_idx;
+                // qwen4exp's n-gram table is made to stay on flash (the graph gathers a few rows per
+                // token). Qwen4-35B's (~11 GB at Q4) fits under MemAvailable, so the size rule alone
+                // read all of it into RAM; it now stays mmap'd unless the row policy takes it.
+                d.keep_mapped = im.arch == "qwen4exp" && name == "per_layer_token_embd.weight" &&
+                                !row_names.count(name);
                 dense_at.emplace(key, dense.size());
                 dense.push_back(d);
                 // A table with a twin is by definition also read some other way, so it cannot have

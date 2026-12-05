@@ -126,15 +126,17 @@ static void subtract_range(std::vector<std::pair<uint64_t, uint64_t>> & ranges, 
 // that already accounts for what this device can still hand out; a tensor that FITS keeps its
 // mode even when it is row-gathered, since demand-faulting a table that fits costs more in prefill
 // than reading it once sequentially at load (measured: token_embd left mmap'd lost 16 % decode).
+//
+// A tensor marked keep_mapped (qwen4exp's n-gram table, set by the session) is held back whatever
+// its size: Qwen4-35B's table fits under MemAvailable, and reading it into RAM starved the device.
 void DenseWeights::hold_back_oversized() {
     mapped_.clear();
-    const uint64_t avail = pio::mem_available_bytes();
-    if (!avail) return; // unmeasured on this platform: hold nothing back, as before
+    const uint64_t avail = pio::mem_available_bytes(); // 0: unmeasured, only keep_mapped is held back
     std::vector<DenseTensorRef> keep;
     keep.reserve(tensors_.size());
     uint64_t held = 0;
     for (const DenseTensorRef & d : tensors_) {
-        if (d.size <= avail) {
+        if (!d.keep_mapped && (!avail || d.size <= avail)) {
             keep.push_back(d);
             continue;
         }
@@ -146,8 +148,9 @@ void DenseWeights::hold_back_oversized() {
     tensors_ = std::move(keep);
     if (held)
         std::fprintf(stderr,
-                     "bmoe: dense-weights=%s — %llu MiB in %zu tensor(s) exceeds the %llu MiB available: left "
-                     "mmap'd with random-access advice, outside the warm sweep and the residency sensor\n",
+                     "bmoe: dense-weights=%s — %llu MiB in %zu tensor(s) kept on flash (oversized for the "
+                     "%llu MiB available, or a qwen4exp n-gram table): left mmap'd with random-access advice, "
+                     "outside the warm sweep and the residency sensor\n",
                      mode_flag(mode_), (unsigned long long) (held >> 20), mapped_.size(),
                      (unsigned long long) (avail >> 20));
 }

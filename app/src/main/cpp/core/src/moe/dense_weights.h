@@ -47,6 +47,9 @@ struct DenseTensorRef {
     // graph reading the model's mmap every token, and makes the range unsafe to release. Empty for
     // every ordinary weight, so the common path allocates nothing.
     std::vector<ggml_tensor *> aliases;
+    // Never resident, whatever its size: left mmap'd like an oversized tensor. Set for tables the
+    // architecture is built to keep on flash (qwen4exp's n-gram table) — see hold_back_oversized.
+    bool keep_mapped = false;
 };
 
 class DenseWeights {
