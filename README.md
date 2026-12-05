@@ -34,7 +34,7 @@ standard 4-bit **Q4_K_M** quant, on a 16 GB tablet, at **up to 9.8 tokens per se
   flash and only the rows a token needs are read, so it never fills the RAM.
 * **NPU prefill** on the Snapdragon Hexagon works with it.
 
-Same test prompt on both devices, NPU prefill on, expert cache auto:
+NPU prefill on, expert cache auto, guess ahead off, prompts of about 430–480 tokens:
 
 | Device | Quant | Settings | Decode | Prefill | Expert-cache hits |
 |---|---|---|---|---|---|
