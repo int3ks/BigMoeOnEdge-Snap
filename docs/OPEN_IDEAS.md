@@ -48,6 +48,10 @@ all but Hexagon 2.0 apply to our 0411 base (checked on a copy, 2026-12-05):
   speed up NPU prefill (Qwen3.6 / Qwen4 are hybrid GDN models); decode hardly. Cost: a llama.cpp move (Helldez
   `bmoe/rc-0.52.0-qwen4` = upstream dd6b0fa + 5 fork commits) and porting the Hexagon weight writes /
   device-resident routing (0006) onto it — a project of its own with its own device tests.
+  Checked 2026-12-05: #32582 touches almost only `ggml/src/ggml-hexagon` (+docs/tests), so the backend folder alone
+  could be moved, without the rest of llama.cpp; our own changes there are ~48 lines in ggml-hexagon.cpp plus a
+  small htp-kparams.cpp fix. Whether it builds against our older ggml core shows only in CI (Snapdragon toolchain).
+  Tom decided: later, as its own project; measure NPU prefill (run details) on 7.63 first as the baseline.
 * **#32519** QSA indexer scores only the k-pools of the ubatch's sequences (qwen4exp correctness with several
   sequences). Candidate if Qwen4 or Flash Next answers break off (docs/OPEN_FLASH_NEXT.md).
 * (#33380 PLE conv and the MTP fixes #33702 / #33778 were taken on 2026-12-05, patch 0010.)
