@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **A model's MTP is no longer dropped while Row stream is switched on.** Row stream and guess ahead cannot run together, so a card's guess-ahead mode was dropped (for the global one, n-gram by default) whenever Row stream was on in Settings — even with the NPU on, where Row stream sits out anyway. The model then loaded with n-gram and its card asked for a reload after every load. Now Row stream only blocks guess ahead when it really runs (NPU off). `EngineController.load`.
+
 - **Run details for a quick check, copied by a long press.** The details under an answer (tap the model name) now also show guess ahead (off, or n-gram/MTP with accepted of drafted and the rate), Row stream with its window when it was really used, whether the NPU did the prefill (tokens), decode ms per token and how much of it waited for flash, cores busy, and at the end of the answer the cores in use, heat, throttle step and Auto cores' accepted step. A long press on the details copies model, stats line and details as plain text. `RunInfo`, `TurnVariantBar`, `ChatViewModel`.
 
 - **Qwen4 MTP fixes and a lighter PLE graph.** From upstream llama.cpp for `qwen4exp`: the MTP head's hidden input is normalised over its full width (#33778; upstream reports better draft acceptance — without it the separate Qwen4 MTP head guesses worse than it can), its eh_proj runs as one matmul (#33702), and the PLE conv is one matmul over the history with two copies less per graph (#33380). `patches/0010-llama-qwen4exp-mtp-ple-conv.patch`.

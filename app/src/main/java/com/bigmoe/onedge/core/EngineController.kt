@@ -288,20 +288,23 @@ class EngineController(
             // callers whenever one is attached and used only when the mode that applies is MTP.
             // Route-ahead and row streaming cannot run with speculation (the engine refuses the pair), and the Guess ahead
             // card is locked to Off then; a model's own MTP / n-gram yields to them the same way instead of failing the load.
-            val specBlocked = requestedConfig.routeAhead != 0 || requestedConfig.rowStream
-            val modelSpec = if (useModelSpec) runCatching { specProvider(modelPath) }.getOrNull()
-                ?.let { if (specBlocked && it != SpecSource.OFF) null else it } else null
-            val requestedGlobal = if (modelSpec != null) requestedConfig.copy(spec = modelSpec) else requestedConfig
             // The model's own NPU switch and expert cache (its card) win over the global settings. The NPU is only
             // forced on where this build and device have it.
             val memoryOptions = if (useModelSpec) runCatching { memoryOptionsProvider(modelPath) }.getOrDefault(ModelMemoryOptions())
             else ModelMemoryOptions()
+            val npuOn = when (memoryOptions.npu) {
+                null -> requestedConfig.npuPrefill
+                true -> capabilities.npuPrefill
+                false -> false
+            }
+            // Row streaming sits out with the NPU on (below), so it only blocks guess ahead when it really runs:
+            // deciding this on the setting alone dropped a card's MTP for the global mode with the NPU on.
+            val specBlocked = requestedConfig.routeAhead != 0 || (requestedConfig.rowStream && !npuOn)
+            val modelSpec = if (useModelSpec) runCatching { specProvider(modelPath) }.getOrNull()
+                ?.let { if (specBlocked && it != SpecSource.OFF) null else it } else null
+            val requestedGlobal = if (modelSpec != null) requestedConfig.copy(spec = modelSpec) else requestedConfig
             var requested = requestedGlobal.copy(
-                npuPrefill = when (memoryOptions.npu) {
-                    null -> requestedGlobal.npuPrefill
-                    true -> capabilities.npuPrefill
-                    false -> false
-                },
+                npuPrefill = npuOn,
                 // A card's cache is the minimum when the global cache grows (Auto), else the fixed size.
                 cacheMode = if (memoryOptions.cacheMb != null && requestedGlobal.cacheMode != CacheMode.AUTO) CacheMode.FIXED
                 else requestedGlobal.cacheMode,
