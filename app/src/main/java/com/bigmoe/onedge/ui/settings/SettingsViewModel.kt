@@ -131,6 +131,7 @@ class SettingsViewModel(
     fun updateCacheGrow(v: Boolean) = launch { dataStore.updateCacheGrow(v) }
     fun updateCacheFloorMb(v: Int) = launch { dataStore.updateCacheFloorMb(v) }
     fun updateAutoCores(v: Boolean) = launch { dataStore.updateAutoCores(v) }
+    fun updateAutoCoresMaxStatus(v: Int) = launch { dataStore.updateAutoCoresMaxStatus(v) }
     fun updateCacheGrowStepMb(v: Int) = launch { dataStore.updateCacheGrowStepMb(v) }
     fun updateCacheGrowEverySec(v: Int) = launch { dataStore.updateCacheGrowEverySec(v) }
     fun updateCacheGrowHeadroomMb(v: Int) = launch { dataStore.updateCacheGrowHeadroomMb(v) }

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Auto cores: accepted throttle step.** New choice under the Auto cores switch (1 light … 4 critical, default 1 = the old behaviour). Up to that Android thermal status (the "throttle N" in the title bar) Auto keeps the chosen decode cores and only goes below them above it; Honor's own step shifts by the same amount (default 3). On a hot phone with a fan, step 2 no longer drops the decode to 2 cores. `EngineSettings.autoCoresMaxStatus`, `AutoCores.step`, Settings → CPU.
+
 - **NPU prefill no longer locked by Row stream.** The settings switch for NPU prefill was greyed out while "Stream row-gathered tables" was on, although a load with NPU prefill already drops Row stream (`EngineController`) and Row stream itself was unlocked with a hint in 7.x. Now both stay switchable; with both on, the NPU hint says Row stream is not used (German seed included). `ui/settings/SettingsScreen.kt`.
 
 - **Qwen4's n-gram table stays on flash.** Dense weights larger than MemAvailable were already left mmap'd (Flash-Next's 27 GB table), but Qwen4-35B-A3B's table (~11 GB at Q4) fits under it, so the default dense mode (Anonymous) read all of it into the app's RAM and starved the device. For the `qwen4exp` architecture `per_layer_token_embd` is now always left mmap'd with random-access advice (the graph gathers a few rows per token), also with NPU prefill on; with Row stream on, the row policy still takes it. `DenseTensorRef::keep_mapped`, `DenseWeights::hold_back_oversized`, `Session` dense list.

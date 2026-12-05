@@ -16,6 +16,12 @@
     "Yes, always in this chat": "Ja, in diesem Chat immer",
     "Your HTTP tools and MCP servers": "Deine HTTP-Tools und MCP-Server",
     "Copy selection": "Auswahl kopieren",
-    "Selected for the next model load. Row stream is not used while NPU prefill is on (a model's card can switch its NPU off).": "Für das nächste Laden ausgewählt. Row stream wird nicht benutzt, solange NPU-Prefill an ist (auf der Modellkarte lässt sich die NPU pro Modell abschalten)."
+    "Selected for the next model load. Row stream is not used while NPU prefill is on (a model's card can switch its NPU off).": "Für das nächste Laden ausgewählt. Row stream wird nicht benutzt, solange NPU-Prefill an ist (auf der Modellkarte lässt sich die NPU pro Modell abschalten).",
+    "Auto: accepted throttle step": "Auto: akzeptierte Drosselstufe",
+    "1 (light)": "1 (leicht)",
+    "2 (moderate)": "2 (moderat)",
+    "3 (severe)": "3 (stark)",
+    "4 (critical)": "4 (kritisch)",
+    "Up to this throttle step (the number in the title bar) Auto keeps the chosen cores; only above it does it go below them. 1 is the careful default. Higher steps give more speed on a hot device, and Android still protects the device itself. On Honor devices their own step counts the same way, shifted by one (default 3).": "Bis zu dieser Drosselstufe (die Zahl in der Titelleiste) behält Auto die gewählten Kerne; erst darüber geht es unter sie. 1 ist die vorsichtige Vorgabe. Höhere Stufen bringen auf einem heißen Gerät mehr Tempo, das Gerät schützt Android trotzdem selbst. Auf Honor-Geräten zählt deren eigene Stufe genauso, um eins verschoben (Vorgabe 3)."
   }
 }

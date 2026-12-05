@@ -19,8 +19,9 @@ import org.json.JSONObject
 /**
  * Auto CPU cores by Android's throttling signals (decode cores, also while an answer runs). The cores chosen in
  * Settings are the MINIMUM: a model opens with them, Auto adds cores on top while the device has thermal headroom and
- * takes the added ones away again when it gets close to throttling. Only real throttling (Android thermal status
- * MODERATE or worse, or Honor's own step, Settings.System "ThermalTempLevel" 3 and up) takes cores below the chosen
+ * takes the added ones away again when it gets close to throttling. Only real throttling (Android thermal status above
+ * the accepted step, EngineSettings.autoCoresMaxStatus, default 1 = MODERATE or worse; or Honor's own step,
+ * Settings.System "ThermalTempLevel", from 3 + accepted - 1) takes cores below the chosen
  * ones (never below [MIN_CORES]); they come back as soon as it stops. With added cores in use, throttling first only
  * takes those away (and blocks adding for [BLOCK_AFTER_SLOWER_MS]); if it goes on, Auto goes below the chosen ones.
  *
@@ -41,7 +42,6 @@ object AutoCores {
     private const val ADD_BELOW = 0.90f
     private const val TAKE_AWAY_AT = 0.95f
     private const val STATUS_LIGHT = 1
-    private const val STATUS_MODERATE = 2
     private const val POLL_MS = 2000L
     private const val HONOR_WARM = 2
     private const val HONOR_THROTTLING = 3
@@ -202,8 +202,10 @@ object AutoCores {
 
         val headroom = th.headroom
         val level = th.honorLevel
-        // Real throttling: Android's status MODERATE or worse, or Honor's own step 3 and up.
-        val throttling = th.status >= STATUS_MODERATE || level >= HONOR_THROTTLING
+        // Real throttling: Android's status above the accepted step (default 1: MODERATE or worse), or Honor's own
+        // step above it shifted by one (default: 3 and up). The setting lets a user accept a hotter device.
+        val accepted = tune.autoCoresMaxStatus.coerceIn(1, 4)
+        val throttling = th.status > accepted || level >= HONOR_THROTTLING + (accepted - 1)
         val warm = headroom != null && headroom >= TAKE_AWAY_AT
         val threads = java.lang.Long.bitCount(current)
         val freq by lazy { CpuTopology.maxFreqKhz() }
