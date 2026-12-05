@@ -1230,6 +1230,10 @@ class ChatViewModel(
     ) : MessageSink {
         private val model = (engineController.state.value as? EngineState.Ready)?.info
         private val base = model?.let { RunInfo.from(it, settings) }
+        /** One number of the engine's last-run JSON (EngineController.lastRunJson); null when absent. */
+        private fun runNum(key: String): Double? = engineController.lastRunJson()?.let { j ->
+            runCatching { org.json.JSONObject(j).optDouble(key, Double.NaN) }.getOrNull()
+        }?.takeIf { !it.isNaN() }
         private val heatStart = PerfLog.thermalNow()
         // Threads follow the CPU cores chosen in Settings, live (not the load-time value in cfg).
         private val decodeMask = com.bigmoe.onedge.core.CpuTopology.effective(settings.cpuMask)
@@ -1260,9 +1264,16 @@ class ChatViewModel(
                     .copy(
                         minFreeMb = minFreeMb,
                         maxSwapMb = maxSwap.takeIf { it >= 0 },
-                        majfltPerToken = engineController.lastRunJson()?.let { j ->
-                            runCatching { org.json.JSONObject(j).optDouble("majflt_per_token", Double.NaN) }.getOrNull()
-                        }?.takeIf { !it.isNaN() }
+                        majfltPerToken = runNum("majflt_per_token"),
+                        drafted = runNum("drafted")?.toInt()?.takeIf { base.spec != null && base.spec != "off" },
+                        accepted = runNum("accepted")?.toInt()?.takeIf { base.spec != null && base.spec != "off" },
+                        msPerToken = runNum("s_per_token")?.takeIf { it > 0.0 }?.times(1000.0),
+                        stallMsPerToken = runNum("stall_s_per_token")?.times(1000.0),
+                        coresBusy = runNum("cores_busy")?.takeIf { it > 0.0 },
+                        npuPrefillTokens = runNum("prefill_device_tokens")?.toInt(),
+                        coresAtEnd = com.bigmoe.onedge.core.AutoCores.reading.value.cores,
+                        heatPct = com.bigmoe.onedge.core.AutoCores.reading.value.headroom?.let { (it * 100).toInt() },
+                        thermalStatus = com.bigmoe.onedge.core.AutoCores.reading.value.status
                     ).toJson()
             } else null
             val stats = message.stats

@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.core.RunInfo
@@ -43,6 +45,8 @@ fun TurnVariantBar(
     info: VariantInfo,
     runInfo: RunInfo?,
     timestamp: Long,
+    /** The answer's stats line (t/s, prefill, cache …), put first into what a long press on the details copies. */
+    statsLine: String? = null,
     enabled: Boolean,
     onShow: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -102,11 +106,27 @@ fun TurnVariantBar(
             )
         }
         if (open && runInfo != null) {
+            val details = runDetails(runInfo, timestamp)
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            val context = androidx.compose.ui.platform.LocalContext.current
             Text(
-                text = runDetails(runInfo, timestamp),
+                text = details,
                 style = MaterialTheme.typography.labelSmall,
                 color = secondary,
-                modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 4.dp)
+                modifier = Modifier
+                    .padding(start = 8.dp, top = 2.dp, bottom = 4.dp)
+                    .pointerInput(details, statsLine) {
+                        detectTapGestures(onLongPress = {
+                            // Model, stats line and details as plain text, to paste into a chat with Claude
+                            val text = buildString {
+                                appendLine("Model: ${runInfo.model}")
+                                statsLine?.takeIf { it.isNotBlank() }?.let { appendLine(it) }
+                                append(details)
+                            }
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                            android.widget.Toast.makeText(context, com.bigmoe.onedge.core.t("Run details copied"), android.widget.Toast.LENGTH_SHORT).show()
+                        })
+                    }
             )
         }
     }
@@ -124,9 +144,36 @@ private fun runDetails(r: RunInfo, timestamp: Long): String = buildList<String> 
         }
         r.threads?.let { add("$it threads") }
         r.ctx?.let { add("ctx $it") }
-        r.spec?.takeIf { it != "off" }?.let { add("spec $it") }
     }
     if (engine.isNotEmpty()) add(engine.joinToString(" • "))
+    r.spec?.let { spec ->
+        val d = r.drafted; val a = r.accepted
+        add(when {
+            spec == "off" -> "Guess ahead off"
+            d != null && a != null && d > 0 -> String.format(Locale.US, "Guess ahead %s: %d of %d drafted accepted (%.0f %%)", spec, a, d, 100.0 * a / d)
+            else -> "Guess ahead $spec (nothing drafted)"
+        })
+    }
+    r.rowStreamMb?.let { add("Row stream on, $it MiB window") }
+    r.npuPrefillTokens?.let { n ->
+        if (n > 0) add("Prefill on the NPU: $n tokens")
+        else if (r.npu == true) add("Prefill on the CPU (prompt below the NPU minimum or reused)")
+    }
+    val speed = buildList<String> {
+        r.msPerToken?.let { ms ->
+            add(String.format(Locale.US, "%.0f ms per token", ms) +
+                (r.stallMsPerToken?.let { String.format(Locale.US, ", %.0f ms of it waiting for flash", it) } ?: ""))
+        }
+        r.coresBusy?.let { add(String.format(Locale.US, "cores busy %.1f", it)) }
+    }
+    if (speed.isNotEmpty()) add(speed.joinToString(" • "))
+    val end = buildList<String> {
+        r.coresAtEnd?.let { add("$it cores") }
+        r.heatPct?.let { add("heat $it %") }
+        r.thermalStatus?.let { add("throttle $it") }
+        r.autoCoresStep?.let { add("Auto cores up to step $it") }
+    }
+    if (end.isNotEmpty()) add("At the end: " + end.joinToString(" • "))
     val sampling = buildList<String> {
         r.preset?.let { add("preset $it") }
         r.temperature?.let { add("temp ${fmt(it)}") }

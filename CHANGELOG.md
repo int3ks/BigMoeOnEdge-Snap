@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Run details for a quick check, copied by a long press.** The details under an answer (tap the model name) now also show guess ahead (off, or n-gram/MTP with accepted of drafted and the rate), Row stream with its window when it was really used, whether the NPU did the prefill (tokens), decode ms per token and how much of it waited for flash, cores busy, and at the end of the answer the cores in use, heat, throttle step and Auto cores' accepted step. A long press on the details copies model, stats line and details as plain text. `RunInfo`, `TurnVariantBar`, `ChatViewModel`.
+
 - **Qwen4 MTP fixes and a lighter PLE graph.** From upstream llama.cpp for `qwen4exp`: the MTP head's hidden input is normalised over its full width (#33778; upstream reports better draft acceptance — without it the separate Qwen4 MTP head guesses worse than it can), its eh_proj runs as one matmul (#33702), and the PLE conv is one matmul over the history with two copies less per graph (#33380). `patches/0010-llama-qwen4exp-mtp-ple-conv.patch`.
 
 - **"Delete all chats" button visible.** The broom button on the Chats page had no tint and was nearly invisible on dark themes; it now uses the same colour as the page buttons next to it. `ui/home/HomeScreen.kt`.

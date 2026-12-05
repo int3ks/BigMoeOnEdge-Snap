@@ -471,6 +471,11 @@ fun ChatScreen(
                                         info = v,
                                         runInfo = message.runInfo,
                                         timestamp = message.timestamp,
+                                        statsLine = formatStats(
+                                            message.tokensPerSecond, message.prefillMs, message.generatedTokens,
+                                            message.cacheHitPct, message.generationElapsedMs, message.contextUsed,
+                                            message.contextTotal, message.prefillTokens, message.thinkingMs
+                                        ),
                                         enabled = true,
                                         onShow = { slot -> viewModel.showVariant(v, slot) }
                                     )

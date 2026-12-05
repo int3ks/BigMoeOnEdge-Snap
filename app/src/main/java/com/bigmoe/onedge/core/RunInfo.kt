@@ -31,7 +31,25 @@ data class RunInfo(
     /** Most of the app seen in swap (zram) while the turn ran. */
     val maxSwapMb: Long? = null,
     /** The engine's major page faults per generated token (expert cache or weights read back from swap/flash). */
-    val majfltPerToken: Double? = null
+    val majfltPerToken: Double? = null,
+    /** Guess ahead (n-gram or MTP): tokens drafted and accepted in the turn; null when off or unknown. */
+    val drafted: Int? = null,
+    val accepted: Int? = null,
+    /** Decode time per token and the part of it spent waiting for experts from flash, in ms. */
+    val msPerToken: Double? = null,
+    val stallMsPerToken: Double? = null,
+    /** Cores busy on average while decoding (CPU time / wall time). */
+    val coresBusy: Double? = null,
+    /** Prompt tokens the NPU computed (0 = the CPU did the prefill). */
+    val npuPrefillTokens: Int? = null,
+    /** Auto cores at the end of the turn: cores in use, thermal headroom (%), Android's thermal status; and the
+     *  accepted throttle step (null = Auto cores off). */
+    val coresAtEnd: Int? = null,
+    val heatPct: Int? = null,
+    val thermalStatus: Int? = null,
+    val autoCoresStep: Int? = null,
+    /** Row stream window in MiB while it was in use (null = off, or not used because of NPU prefill). */
+    val rowStreamMb: Int? = null
 ) {
     fun toJson(): String = JSONObject().apply {
         put("model", model); put("path", path)
@@ -51,6 +69,17 @@ data class RunInfo(
         minFreeMb?.let { put("minFreeMb", it) }
         maxSwapMb?.let { put("maxSwapMb", it) }
         majfltPerToken?.let { put("majfltPerToken", it) }
+        drafted?.let { put("drafted", it) }
+        accepted?.let { put("accepted", it) }
+        msPerToken?.let { put("msPerToken", it) }
+        stallMsPerToken?.let { put("stallMsPerToken", it) }
+        coresBusy?.let { put("coresBusy", it) }
+        npuPrefillTokens?.let { put("npuPrefillTokens", it) }
+        coresAtEnd?.let { put("coresAtEnd", it) }
+        heatPct?.let { put("heatPct", it) }
+        thermalStatus?.let { put("thermalStatus", it) }
+        autoCoresStep?.let { put("autoCoresStep", it) }
+        rowStreamMb?.let { put("rowStreamMb", it) }
     }.toString()
 
     /** "/storage/.../Models" -> "Models", for the details line. */
@@ -79,7 +108,10 @@ data class RunInfo(
                 topK = settings.topK,
                 minP = settings.minP.toDouble(),
                 repeatPenalty = settings.repeatPenalty.toDouble(),
-                systemPrompt = settings.systemPrompts.firstOrNull { it.id == settings.systemPromptId }?.name
+                systemPrompt = settings.systemPrompts.firstOrNull { it.id == settings.systemPromptId }?.name,
+                autoCoresStep = if (settings.autoCores) settings.autoCoresMaxStatus else null,
+                // EngineController drops Row stream for a load with NPU prefill on
+                rowStreamMb = if (c.rowStream && !info.npuPrefillReady) c.rowStreamMb else null
             )
         }
 
@@ -108,7 +140,18 @@ data class RunInfo(
                     systemPrompt = s("systemPrompt"),
                     minFreeMb = if (o.has("minFreeMb")) o.getLong("minFreeMb") else null,
                     maxSwapMb = if (o.has("maxSwapMb")) o.getLong("maxSwapMb") else null,
-                    majfltPerToken = if (o.has("majfltPerToken")) o.getDouble("majfltPerToken") else null
+                    majfltPerToken = if (o.has("majfltPerToken")) o.getDouble("majfltPerToken") else null,
+                    drafted = i("drafted"),
+                    accepted = i("accepted"),
+                    msPerToken = d("msPerToken"),
+                    stallMsPerToken = d("stallMsPerToken"),
+                    coresBusy = d("coresBusy"),
+                    npuPrefillTokens = i("npuPrefillTokens"),
+                    coresAtEnd = i("coresAtEnd"),
+                    heatPct = i("heatPct"),
+                    thermalStatus = i("thermalStatus"),
+                    autoCoresStep = i("autoCoresStep"),
+                    rowStreamMb = i("rowStreamMb")
                 )
             }.getOrNull()
         }
