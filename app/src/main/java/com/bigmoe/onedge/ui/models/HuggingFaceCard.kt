@@ -67,7 +67,7 @@ private val HF_LEGEND = listOf(
     "Q4_0" to "4.5 bit · CPU decode slower than Q4_1 here (experts are not repacked; measured ~1.5x the compute time on a 35B-A3B) · NPU native: least RAM and flash per prefill · quality lowest of the 4-bit (take an i1/imatrix file)",
     "Q4_1" to "5.0 bit · fastest CPU decode measured on this engine, ~11 % bigger than Q4_0 · NPU yes · a bit better than Q4_0",
     "IQ4_NL" to "4.5 bit · close to Q4_0 speed · NPU yes · better than Q4_0",
-    "IQ4_XS" to "4.25 bit · a bit slower (table lookups) · NPU no (CPU prefill) · good quality for its size",
+    "IQ4_XS" to "4.25 bit · measured with Qwen4-35B-A3B Mix-33G (IQ4_XS experts): ~10 t/s on the tablet, NPU prefill worked · good quality for its size",
     "Q4_K_S" to "~4.6 bit · a bit slower than Q4_0 · NPU yes · good",
     "Q4_K_M" to "~4.85 bit · slower than Q4_0 (Q4_K + Q6_K mix) · NPU yes · best of the 4-bit",
     "Q4_K_XL" to "~5 bit · Unsloth UD: Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · a bit slower, a bit better than Q4_K_M · NPU yes (as Q4_K_M)",

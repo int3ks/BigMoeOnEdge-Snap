@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Two decoding presets: "Qwen4 (official)" and "MTP (guess ahead)".** Qwen4 uses the sampling its GGUFs carry (Temp 1.0, Top K 20, Top P 0.95). MTP keeps randomness low (Temp 0.4, Top K 20, Top P 0.9, Min P 0.1, no penalties) because a guess only counts when the drawn token equals it. The Hugging Face format guide's IQ4_XS line now says what was measured (Qwen4 Mix-33G: ~10 t/s, NPU prefill worked) instead of "slower, NPU no". `core/SamplingPreset.kt`, `ui/models/HuggingFaceCard.kt`.
+
 - **Hugging Face token for gated models.** Repos whose terms must be accepted on huggingface.co (e.g. orcarouter/Qwen4-35B-A3B-abliterated-GGUF) refused the app's anonymous requests. The Hugging Face card has a token field ("Token for gated models…"); every request to huggingface.co then carries it, redirects are followed by hand so the token never goes to the download CDN, and a 401/403 says what to do. The token is kept in its own preferences: not in the settings export, not synced. `ui/models/HfAuth.kt`, `HuggingFaceCard`, `HfDownloadService`.
 - **Performance log: several models at once.** The model chips pick any number of models (none = all); the summary and the export for Claude cover exactly those. `ui/settings/PerfLogScreen.kt`.
 

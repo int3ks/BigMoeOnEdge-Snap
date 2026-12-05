@@ -36,6 +36,14 @@ enum class SamplingPreset(
     LIFELIKE_CHAT(
         "Lifelike chat", "Natural conversation: some variety, stays on topic.",
         temperature = 0.8f, topP = 0.95f, topK = 40, minP = 0.05f, repeatLastN = 128, presencePenalty = 0.1f
+    ),
+    QWEN4(
+        "Qwen4 (official)", "The sampling the Qwen4 GGUFs carry (general.sampling): Temp 1.0, Top K 20, Top P 0.95, no penalties.",
+        temperature = 1.0f, topP = 0.95f, topK = 20, minP = 0f
+    ),
+    MTP(
+        "MTP (guess ahead)", "Low randomness and a tight Min P, no penalties: a guess counts only when the drawn token equals it, so the MTP head's guesses are accepted far more often. Use with Guess ahead → MTP on the model's card.",
+        temperature = 0.4f, topP = 0.9f, topK = 20, minP = 0.1f
     );
 
     /** [base] with this preset's values; the seed of [base] is kept. */
