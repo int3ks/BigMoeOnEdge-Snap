@@ -37,3 +37,20 @@ Moved out of CLAUDE.md to save tokens (state 2026-11-11).
   Check the CPU flash-attention path with Q8_0 KV against F16 KV.
 * NPU prefill is still one full expert sweep per piece; a prompt longer than batchWidth costs a sweep per batch. A
   wider device graph or a layer-major device prefill would read the experts once per prompt.
+
+## Later: candidates from the Qwen4 upstream check (2026-12-05)
+
+Only Qwen4 support was taken (patch 0009). Upstream llama.cpp commits that may help later, none tested here;
+all but Hexagon 2.0 apply to our 0411 base (checked on a copy, 2026-12-05):
+
+* **Hexagon 2.0** (llama.cpp #32582, 2026-11-25, 111 files): INT8 W8A8 matmul on the HMX, automatic F32→F16
+  lowering, DMA pipelines, HMX flash attention with a Q8_0 KV cache, gated DeltaNet / SSM ops on the NPU. Could
+  speed up NPU prefill (Qwen3.6 / Qwen4 are hybrid GDN models); decode hardly. Cost: a llama.cpp move (Helldez
+  `bmoe/rc-0.52.0-qwen4` = upstream dd6b0fa + 5 fork commits) and porting the Hexagon weight writes /
+  device-resident routing (0006) onto it — a project of its own with its own device tests.
+* **#32519** QSA indexer scores only the k-pools of the ubatch's sequences (qwen4exp correctness with several
+  sequences). Candidate if Qwen4 or Flash Next answers break off (docs/OPEN_FLASH_NEXT.md).
+* **#33380** simpler PLE conv graph for qwen4exp (two copies less per graph; small decode gain at best).
+* **#33702 / #33778** qwen4exp MTP: eh_proj as one matmul; hidden norm over the full hc*n_embd width (better draft
+  acceptance). Low priority: MTP never ran well on the tablet.
+* No upstream change found that would double decode speed on the tablet's CPU.
