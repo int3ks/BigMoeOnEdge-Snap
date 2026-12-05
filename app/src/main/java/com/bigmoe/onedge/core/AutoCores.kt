@@ -21,7 +21,9 @@ import org.json.JSONObject
  * Settings are the MINIMUM: a model opens with them, Auto adds cores on top while the device has thermal headroom and
  * takes the added ones away again when it gets close to throttling. Only real throttling (Android thermal status above
  * the accepted step, EngineSettings.autoCoresMaxStatus, default 1 = MODERATE or worse; or Honor's own step,
- * Settings.System "ThermalTempLevel", from 3 + accepted - 1) takes cores below the chosen
+ * Settings.System "ThermalTempLevel", from 3 + accepted - 1).
+ * With an accepted step above 1, cores are also ADDED below that step (status up to accepted - 1, at least LIGHT), and
+ * the headroom no longer gates adding or taking away: the speed windows and the device's own throttling decide takes cores below the chosen
  * ones (never below [MIN_CORES]); they come back as soon as it stops. With added cores in use, throttling first only
  * takes those away (and blocks adding for [BLOCK_AFTER_SLOWER_MS]); if it goes on, Auto goes below the chosen ones.
  *
@@ -206,7 +208,12 @@ object AutoCores {
         // step above it shifted by one (default: 3 and up). The setting lets a user accept a hotter device.
         val accepted = tune.autoCoresMaxStatus.coerceIn(1, 4)
         val throttling = th.status > accepted || level >= HONOR_THROTTLING + (accepted - 1)
-        val warm = headroom != null && headroom >= TAKE_AWAY_AT
+        // With a higher accepted step the headroom no longer gates: the device's own throttling and the speed
+        // windows decide (the headroom reaches 90 % long before a hot phone with a fan really slows down).
+        val headroomGates = accepted == 1
+        val warm = headroomGates && headroom != null && headroom >= TAKE_AWAY_AT
+        // Adding is allowed below the accepted step; LIGHT stays allowed (reported permanently under load).
+        val addMaxStatus = maxOf(STATUS_LIGHT, accepted - 1)
         val threads = java.lang.Long.bitCount(current)
         val freq by lazy { CpuTopology.maxFreqKhz() }
         fun slowestFirst(mask: Long) = (0 until 64).filter { (mask shr it) and 1L == 1L }
@@ -252,7 +259,8 @@ object AutoCores {
                     }
                 }
             }
-            headroom != null && headroom < ADD_BELOW && th.status <= STATUS_LIGHT && level < HONOR_WARM &&
+            (!headroomGates || (headroom != null && headroom < ADD_BELOW)) && th.status <= addMaxStatus &&
+                level < HONOR_WARM + maxOf(0, accepted - 2) &&
                 now >= blockAddUntil && now - lastChange >= ADD_PAUSE_MS && !awaiting -> {
                 val before = mean(WINDOWS)
                 val add = if (before == null) null

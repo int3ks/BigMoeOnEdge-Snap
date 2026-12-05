@@ -436,7 +436,7 @@ private fun SettingsContent(
                     listOf(1 to "1 (light)", 2 to "2 (moderate)", 3 to "3 (severe)", 4 to "4 (critical)"),
                     settings.autoCoresMaxStatus
                 ) { viewModel.updateAutoCoresMaxStatus(it) }
-                Hint("Up to this throttle step (the number in the title bar) Auto keeps the chosen cores; only above it does it go below them. 1 is the careful default. Higher steps give more speed on a hot device, and Android still protects the device itself. On Honor devices their own step counts the same way, shifted by one (default 3).")
+                Hint("Up to this throttle step (the number in the title bar) Auto keeps the chosen cores; only above it does it go below them. Above 1, Auto also adds cores below this step (at 2: while the step is 0 or 1) and ignores the heat percentage: whether an added core stays is decided by the measured speed alone. 1 is the careful default. Higher steps give more speed on a hot device, and Android still protects the device itself. On Honor devices their own step counts the same way, shifted by one (default 3).")
             }
             ChoiceSetting(
                 "Batch width (ubatch)",
