@@ -24,6 +24,11 @@
 
 ---
 
+> **New: Qwen4.** Since v7.60 Qwen4-35B-A3B runs with expert streaming; its n-gram table stays on flash.
+> Honor MagicPad 3 Pro 13.3 (16 GB), Qwen4-35B-A3B abliterated UD-Q4_K_M, NPU prefill on, expert cache 3500 MiB,
+> 4 threads, 16k context: **9.1 t/s decode**, prefill 46 t/s (461-token prompt), 724 tokens generated,
+> expert-cache hit rate 96 %, lowest free RAM 1431 MiB.
+
 ## What is BigMoeOnEdge²?
 
 BigMoeOnEdge² is a fork of [BigMoeOnEdge+](https://github.com/hamodexd217/BigMoeOnEdge-plus), which is itself a fork of
@@ -224,7 +229,7 @@ NPU prefill switch then simply stays unavailable.
 ## Model support
 
 Load `.gguf` models from the Models screen. MoE models are detected automatically and stream their experts; dense
-models load the ordinary way. Architectures with an expert-streaming recipe include Qwen3/Qwen3.5/Qwen3.6 MoE, Qwen4Exp,
+models load the ordinary way. Architectures with an expert-streaming recipe include Qwen3/Qwen3.5/Qwen3.6 MoE, Qwen4 and Qwen4Exp (Qwen3.8 Flash Next),
 Gemma 4 MoE, gpt-oss, LFM2 MoE (e.g. LFM2-24B-A2B), DeepSeek V4, Ling 3.0, Nemotron-H MoE, **Flint** and **Mellum**. Add an MTP drafter, a LoRA
 adapter or an mmproj to a model in its row on the Models screen.
 
