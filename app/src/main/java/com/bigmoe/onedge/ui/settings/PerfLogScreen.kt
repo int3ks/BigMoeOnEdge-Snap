@@ -85,7 +85,9 @@ fun PerfLogScreen(
     val container = (context.applicationContext as OnEdgeApplication).container
     val scope = rememberCoroutineScope()
     var events by remember { mutableStateOf<List<PerfEventEntity>>(emptyList()) }
-    var about by remember { mutableStateOf<String?>(null) }
+    // Models picked with the chips; empty = all. One picked model is also what "Ask a model" is about.
+    var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val about: String? = chosen.singleOrNull()
     var askOpen by remember { mutableStateOf(false) }
     var clearOpen by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -96,7 +98,8 @@ fun PerfLogScreen(
     LaunchedEffect(reloadKey, turns) { events = withContext(Dispatchers.IO) { PerfLog.all() } }
     val names = remember(events) { events.map { it.model }.distinct().sorted() }
     val ram = remember { totalRamMb(context) }
-    val report = remember(events, about) { PerfAnalyzer.report(events, about, ram) }
+    val shown = remember(events, chosen) { if (chosen.isEmpty()) events else events.filter { it.model in chosen } }
+    val report = remember(shown) { PerfAnalyzer.report(shown, null, ram) }
 
     Scaffold(
         topBar = {
@@ -120,8 +123,14 @@ fun PerfLogScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = about == null, onClick = { about = null }, label = { Text("All models") })
-                names.forEach { n -> FilterChip(selected = about == n, onClick = { about = n }, label = { Text(n, maxLines = 1) }) }
+                FilterChip(selected = chosen.isEmpty(), onClick = { chosen = emptySet() }, label = { Text("All models") })
+                names.forEach { n ->
+                    FilterChip(
+                        selected = n in chosen,
+                        onClick = { chosen = if (n in chosen) chosen - n else chosen + n },
+                        label = { Text(n, maxLines = 1) }
+                    )
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { askOpen = true }, enabled = events.any { it.kind == "turn" }) { Text("Ask a model") }
@@ -150,12 +159,12 @@ fun PerfLogScreen(
     }
     if (exportOpen) {
         ExportDialog(
-            firstAt = events.firstOrNull()?.at ?: 0L,
+            firstAt = shown.firstOrNull()?.at ?: 0L,
             onDismiss = { exportOpen = false },
             onExport = { since, logs ->
                 exportOpen = false
-                val sel = if (since == null) events else events.filter { it.at >= since }
-                scope.launch { exportReport(context, container, PerfAnalyzer.report(sel, about, ram), sel, logs) }
+                val sel = if (since == null) shown else shown.filter { it.at >= since }
+                scope.launch { exportReport(context, container, PerfAnalyzer.report(sel, null, ram), sel, logs) }
             }
         )
     }

@@ -2,6 +2,9 @@
 
 ## Snap fork
 
+- **Hugging Face token for gated models.** Repos whose terms must be accepted on huggingface.co (e.g. orcarouter/Qwen4-35B-A3B-abliterated-GGUF) refused the app's anonymous requests. The Hugging Face card has a token field ("Token for gated models…"); every request to huggingface.co then carries it, redirects are followed by hand so the token never goes to the download CDN, and a 401/403 says what to do. The token is kept in its own preferences: not in the settings export, not synced. `ui/models/HfAuth.kt`, `HuggingFaceCard`, `HfDownloadService`.
+- **Performance log: several models at once.** The model chips pick any number of models (none = all); the summary and the export for Claude cover exactly those. `ui/settings/PerfLogScreen.kt`.
+
 - **Hugging Face search: Q4_K_XL filter.** Unsloth's UD-Q4_K_XL files can be filtered for, and the format guide lists them (Q4_K_M with more sensitive tensors at higher precision). `ui/models/HuggingFaceCard.kt`.
 
 - **Performance log: an app update is no longer a crash.** Installing a new APK ends the running app (Android's exit reason 16, package updated; 15, package state change); the log named it CODE_16 and counted it against the settings of the last load. Both are now named and treated like an exit by the user (also for entries already recorded as CODE_15/16). `PerfLog.exitAfter`, `PerfAnalyzer`.

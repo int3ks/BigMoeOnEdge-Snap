@@ -201,15 +201,17 @@ class HfDownloadService : Service() {
     }
 
     private fun open(url: String, from: Long, to: Long): HttpURLConnection {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 20000
-        c.readTimeout = 60000
-        c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "BigMoeOnEdge2")
-        c.setRequestProperty("Range", "bytes=$from-$to")
+        HfAuth.load(this)
+        // HfAuth follows the redirect to the CDN itself and sends the token to huggingface.co only.
+        val c = HfAuth.open(url) {
+            it.connectTimeout = 20000
+            it.readTimeout = 60000
+            it.setRequestProperty("User-Agent", "BigMoeOnEdge2")
+            it.setRequestProperty("Range", "bytes=$from-$to")
+        }
         val code = c.responseCode
         if (code == 429) { c.disconnect(); error("HTTP 429 (too many connections)") }
-        if (code != 206) { c.disconnect(); error("HTTP $code") }
+        if (code != 206) { c.disconnect(); error(HfAuth.refused(code)) }
         return c
     }
 

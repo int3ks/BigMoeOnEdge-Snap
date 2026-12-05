@@ -79,12 +79,13 @@ private val HF_LEGEND = listOf(
 )
 
 private fun httpGet(url: String): String {
-    val c = URL(url).openConnection() as HttpURLConnection
-    c.connectTimeout = 15000
-    c.readTimeout = 30000
-    c.setRequestProperty("User-Agent", "BigMoeOnEdge2")
+    val c = HfAuth.open(url) {
+        it.connectTimeout = 15000
+        it.readTimeout = 30000
+        it.setRequestProperty("User-Agent", "BigMoeOnEdge2")
+    }
     try {
-        if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+        if (c.responseCode !in 200..299) error(HfAuth.refused(c.responseCode))
         return c.inputStream.bufferedReader().use { it.readText() }
     } finally {
         c.disconnect()
@@ -98,11 +99,12 @@ private fun httpGet(url: String): String {
  */
 private fun probeMoe(repo: String, path: String): Boolean? = runCatching {
     val url = "https://huggingface.co/$repo/resolve/main/" + path.split('/').joinToString("/") { Uri.encode(it) }
-    val c = URL(url).openConnection() as HttpURLConnection
-    c.connectTimeout = 15000
-    c.readTimeout = 30000
-    c.setRequestProperty("User-Agent", "BigMoeOnEdge2")
-    c.setRequestProperty("Range", "bytes=0-1048575")
+    val c = HfAuth.open(url) {
+        it.connectTimeout = 15000
+        it.readTimeout = 30000
+        it.setRequestProperty("User-Agent", "BigMoeOnEdge2")
+        it.setRequestProperty("Range", "bytes=0-1048575")
+    }
     val bytes = try {
         if (c.responseCode !in 200..299) return@runCatching null
         val out = java.io.ByteArrayOutputStream()
@@ -315,6 +317,9 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(startOpen) }
+    remember { HfAuth.load(context) }
+    var tokenText by remember { mutableStateOf(HfAuth.token) }
+    var tokenOpen by remember { mutableStateOf(false) }
     // The last search (text and parameters) comes back when the page opens again.
     val searchPrefs = remember { context.getSharedPreferences("hf_search", Context.MODE_PRIVATE) }
     var query by remember { mutableStateOf(searchPrefs.getString("query", "") ?: "") }
@@ -486,6 +491,27 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 Text("Connections per file:", style = MaterialTheme.typography.bodySmall)
                 listOf(1, 3, 5, 8, 12).forEach { n ->
                     FilterChip(selected = conns == n, onClick = { conns = n; prefs.edit().putInt("connections", n).apply() }, label = { Text("$n") })
+                }
+            }
+            TextButton(onClick = { tokenOpen = !tokenOpen }) {
+                Text(if (HfAuth.token.isBlank()) "Token for gated models…" else "Token: set (gated models)")
+            }
+            if (tokenOpen) {
+                Text(
+                    "Gated or private repos (you accepted their terms on huggingface.co) need your Hugging Face access token: huggingface.co → Settings → Access Tokens, type Read. It stays on this device: not in the settings export, not synced.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = tokenText,
+                    onValueChange = { tokenText = it },
+                    singleLine = true,
+                    label = { Text("Hugging Face token (hf_…)") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Button(onClick = { HfAuth.save(context, tokenText); tokenOpen = false }) { Text("Save") }
+                    androidx.compose.material3.OutlinedButton(onClick = { tokenText = ""; HfAuth.save(context, "") }) { Text("Remove") }
                 }
             }
             TextButton(onClick = { legend = !legend }) { Text(if (legend) "Hide format guide" else "Format guide (speed on a tablet)") }
