@@ -39,7 +39,11 @@ Same test prompt on both devices, NPU prefill on, expert cache auto:
 | Device | Quant | Settings | Decode | Prefill | Expert-cache hits |
 |---|---|---|---|---|---|
 | Honor MagicPad 3 Pro 13.3 (Snapdragon 8 Elite Gen 5, 16 GB, external cooling fan) | abliterated UD-Q4_K_M | 4 threads, 16k context, cache 3.5–3.6 GB | **9.8 t/s** (warm cache via Regenerate; 9.1 t/s earlier run) | 46 t/s (461-token prompt) | 96–97 % |
+| Honor MagicPad 3 Pro 13.3 (same) | [orcarouter](https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF) abliterated Mix-33G (imatrix; experts IQ4_XS/Q4_K, dense Q8_0) | 5 threads (Auto cores up to step 2), 16k context, cache 3.9 GB | **10.0 t/s** median of 4 answers (9.5–11.1; 9.5 t/s over a 1151-token answer) | 62 t/s (431-token prompt) | 97–98 % |
 | Samsung Galaxy S25 Ultra (Snapdragon 8 Elite, 12 GB, no case, no fan) | abliterated Q4_0 | 5 threads, 8k context, cache 3.4 GB, Auto cores with accepted throttle step 2, guess ahead (n-gram) off | **5.8 t/s** (at throttle step 2) | 57 t/s | – |
+
+Guess ahead with MTP (separate head and the head built into Mix-33G) made decode slower on both devices: 19–24 % of
+the drafted tokens were accepted, and every verify pass needs the experts of several tokens.
 
 On the 12 GB phone the NPU prefill loaded with Q4_0 but not with UD-Q4_K_M; without the NPU the first token of a long
 prompt takes minutes there. On the phone, heat is the main limit for decode.
