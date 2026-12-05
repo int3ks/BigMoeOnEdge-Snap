@@ -25,7 +25,7 @@
 ---
 
 > **New: Qwen4.** Since v7.60 Qwen4-35B-A3B runs with expert streaming; its n-gram table stays on flash.
-> Honor MagicPad 3 Pro 13.3 (16 GB), Qwen4-35B-A3B abliterated UD-Q4_K_M, NPU prefill on, expert cache 3500 MiB,
+> Honor MagicPad 3 Pro 13.3 (Snapdragon 8 Elite Gen 5, 16 GB, external cooling fan), Qwen4-35B-A3B abliterated UD-Q4_K_M, NPU prefill on, expert cache 3500 MiB,
 > 4 threads, 16k context: **9.1 t/s decode**, prefill 46 t/s (461-token prompt), 724 tokens generated,
 > expert-cache hit rate 96 %, lowest free RAM 1431 MiB.
 
