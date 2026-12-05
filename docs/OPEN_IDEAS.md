@@ -50,7 +50,9 @@ all but Hexagon 2.0 apply to our 0411 base (checked on a copy, 2026-12-05):
   device-resident routing (0006) onto it — a project of its own with its own device tests.
 * **#32519** QSA indexer scores only the k-pools of the ubatch's sequences (qwen4exp correctness with several
   sequences). Candidate if Qwen4 or Flash Next answers break off (docs/OPEN_FLASH_NEXT.md).
-* **#33380** simpler PLE conv graph for qwen4exp (two copies less per graph; small decode gain at best).
-* **#33702 / #33778** qwen4exp MTP: eh_proj as one matmul; hidden norm over the full hc*n_embd width (better draft
-  acceptance). Low priority: MTP never ran well on the tablet.
+* (#33380 PLE conv and the MTP fixes #33702 / #33778 were taken on 2026-12-05, patch 0010.)
+* **Row stream never serves qwen4exp's n-gram table** (perf log 2026-12-05): the 11 GB table is held back
+  (oversized or keep_mapped) before the row policy runs, so the Row-stream window only covers token_embd (333 MiB).
+  The table is read through the mapping, with llama_prefetch_rows (MADV_WILLNEED) issuing each token's rows ahead.
+  On the S25 flash waits were ~14 % of a decode token: parallel row-stream lanes are not worth it for Qwen4.
 * No upstream change found that would double decode speed on the tablet's CPU.

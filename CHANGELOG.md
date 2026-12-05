@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Qwen4 MTP fixes and a lighter PLE graph.** From upstream llama.cpp for `qwen4exp`: the MTP head's hidden input is normalised over its full width (#33778; upstream reports better draft acceptance — without it the separate Qwen4 MTP head guesses worse than it can), its eh_proj runs as one matmul (#33702), and the PLE conv is one matmul over the history with two copies less per graph (#33380). `patches/0010-llama-qwen4exp-mtp-ple-conv.patch`.
+
 - **"Delete all chats" button visible.** The broom button on the Chats page had no tint and was nearly invisible on dark themes; it now uses the same colour as the page buttons next to it. `ui/home/HomeScreen.kt`.
 
 - **Auto cores: accepted throttle step.** New choice under the Auto cores switch (1 light … 4 critical, default 1 = the old behaviour). Up to that Android thermal status (the "throttle N" in the title bar) Auto keeps the chosen decode cores and only goes below them above it; Honor's own step shifts by the same amount (default 3). Above 1, Auto also adds cores below the accepted step (at 2: while the status is 0 or 1) and the heat percentage (thermal headroom) no longer gates adding or taking away; the speed windows alone decide whether an added core stays. On a hot phone with a fan, step 2 no longer drops the decode to 2 cores. `EngineSettings.autoCoresMaxStatus`, `AutoCores.step`, Settings → CPU.
