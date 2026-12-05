@@ -89,7 +89,7 @@ fun HomeScreen(
             )
             if (sessions.isNotEmpty()) {
                 IconButton(onClick = { confirmClearAll = true }) {
-                    Icon(Icons.Default.CleaningServices, contentDescription = "Delete all chats")
+                    Icon(Icons.Default.CleaningServices, contentDescription = "Delete all chats", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             IconButton(onClick = onNewChat) {

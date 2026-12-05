@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **"Delete all chats" button visible.** The broom button on the Chats page had no tint and was nearly invisible on dark themes; it now uses the same colour as the page buttons next to it. `ui/home/HomeScreen.kt`.
+
 - **Auto cores: accepted throttle step.** New choice under the Auto cores switch (1 light … 4 critical, default 1 = the old behaviour). Up to that Android thermal status (the "throttle N" in the title bar) Auto keeps the chosen decode cores and only goes below them above it; Honor's own step shifts by the same amount (default 3). Above 1, Auto also adds cores below the accepted step (at 2: while the status is 0 or 1) and the heat percentage (thermal headroom) no longer gates adding or taking away; the speed windows alone decide whether an added core stays. On a hot phone with a fan, step 2 no longer drops the decode to 2 cores. `EngineSettings.autoCoresMaxStatus`, `AutoCores.step`, Settings → CPU.
 
 - **NPU prefill no longer locked by Row stream.** The settings switch for NPU prefill was greyed out while "Stream row-gathered tables" was on, although a load with NPU prefill already drops Row stream (`EngineController`) and Row stream itself was unlocked with a hint in 7.x. Now both stay switchable; with both on, the NPU hint says Row stream is not used (German seed included). `ui/settings/SettingsScreen.kt`.
