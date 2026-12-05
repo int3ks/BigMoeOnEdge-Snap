@@ -361,16 +361,16 @@ private fun SettingsContent(
             // ------------------------------------------------------------ CPU · NPU & memory
             PerformanceGroup("CPU · NPU & memory", "NPU prompt prefill, CPU cores, context") {
             Hint("These options apply only when the APK includes the Hexagon backend. Prompt prefill can use the NPU; token-by-token decode remains on CPU.")
-            val npuCombinationAllowed = !settings.rowStream
             // Keep a stale saved-on switch interactive so an unavailable NPU preference can be turned off;
-            // all other HTP controls remain disabled until the runtime probe really opens HTP0.
-            val npuToggleEnabled = (viewModel.npuPrefillAvailable && npuCombinationAllowed) || settings.npuPrefill
+            // all other HTP controls remain disabled until the runtime probe really opens HTP0. Row stream
+            // does not lock it: EngineController drops Row stream for a load with NPU prefill on.
+            val npuToggleEnabled = viewModel.npuPrefillAvailable || settings.npuPrefill
             val loadedModel = (engine as? EngineState.Ready)?.info
             SwitchRow(
                 "NPU prefill (Snapdragon Hexagon)",
                 when {
                     settings.npuPrefill && !viewModel.npuPrefillAvailable -> "This preference is saved as on, but HTP is unavailable. Turn this switch off to allow CPU-only model loading."
-                    !npuCombinationAllowed -> "Unavailable while Row-stream tables are enabled. Turn that option off before enabling NPU prefill."
+                    settings.npuPrefill && settings.rowStream -> t("Selected for the next model load. Row stream is not used while NPU prefill is on (a model's card can switch its NPU off).")
                     loadedModel?.npuPrefillReady == true && loadedModel.config.npuPrefill && settings.npuPrefill -> "Enabled for the loaded model: HTP0 opened during model load. Actual execution is confirmed only when logcat reports NPU prefill device_nodes greater than zero."
                     loadedModel?.npuPrefillReady == true && !settings.npuPrefill -> "The currently loaded model still has HTP prefill active; reload it to apply this saved-off preference."
                     settings.npuPrefill -> "Selected for the next model load. Prompt graphs may run on HTP; token-by-token decode remains on CPU."

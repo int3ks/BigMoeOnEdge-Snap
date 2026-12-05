@@ -15,6 +15,7 @@
     "Writing the search query…": "Schreibe den Suchbegriff…",
     "Yes, always in this chat": "Ja, in diesem Chat immer",
     "Your HTTP tools and MCP servers": "Deine HTTP-Tools und MCP-Server",
-    "Copy selection": "Auswahl kopieren"
+    "Copy selection": "Auswahl kopieren",
+    "Selected for the next model load. Row stream is not used while NPU prefill is on (a model's card can switch its NPU off).": "Für das nächste Laden ausgewählt. Row stream wird nicht benutzt, solange NPU-Prefill an ist (auf der Modellkarte lässt sich die NPU pro Modell abschalten)."
   }
 }

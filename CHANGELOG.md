@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **NPU prefill no longer locked by Row stream.** The settings switch for NPU prefill was greyed out while "Stream row-gathered tables" was on, although a load with NPU prefill already drops Row stream (`EngineController`) and Row stream itself was unlocked with a hint in 7.x. Now both stay switchable; with both on, the NPU hint says Row stream is not used (German seed included). `ui/settings/SettingsScreen.kt`.
+
 - **Qwen4's n-gram table stays on flash.** Dense weights larger than MemAvailable were already left mmap'd (Flash-Next's 27 GB table), but Qwen4-35B-A3B's table (~11 GB at Q4) fits under it, so the default dense mode (Anonymous) read all of it into the app's RAM and starved the device. For the `qwen4exp` architecture `per_layer_token_embd` is now always left mmap'd with random-access advice (the graph gathers a few rows per token), also with NPU prefill on; with Row stream on, the row policy still takes it. `DenseTensorRef::keep_mapped`, `DenseWeights::hold_back_oversized`, `Session` dense list.
 
 - **Qwen4 (Qwen4-35B-A3B).** Its GGUFs use the `qwen4exp` architecture that Qwen3.8-Flash-Next already streams on; the vendored llama.cpp (0411) lacked the release itself. Backported from upstream llama.cpp #33626: the `qwen4` tokenizer (Qwen3.5 pre-tokenizer with ignore_merges), the 40-layer model type, a dense-FFN fallback, and in common's parser Qwen4's compact `<think></think>` and its `<|im_start|>tool` turn. Also the optional n-gram table scale (#32476/#32483), without which a GGUF converted from the FP8 checkpoint does not load. llama.cpp stays on 0411 otherwise; `patches/0009-llama-qwen4-backport.patch`. Further upstream candidates (Hexagon 2.0, QSA/PLE/MTP fixes) are listed in docs/OPEN_IDEAS.md.
