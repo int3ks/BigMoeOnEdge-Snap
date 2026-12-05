@@ -57,6 +57,7 @@ class ChatSync(
         val cloudBytes: Long = -1L
     )
 
+    private val appContext: Context = context.applicationContext
     val auth = OneDriveAuth(File(context.filesDir, "onedrive_auth.json"))
     private val client = OneDriveClient(auth)
     private val stateFile = File(context.filesDir, "chat_sync_state.json")
@@ -95,6 +96,9 @@ class ChatSync(
         }
         appScope.launch {
             remoteServers.servers.drop(1).debounce(3000).collect { syncNow() }
+        }
+        appScope.launch {
+            com.bigmoe.onedge.ui.models.HfAuth.changes.drop(1).debounce(3000).collect { syncNow() }
         }
         // A chat's switches changed: its file (and OneDrive) carry them.
         composer?.let { c ->
@@ -246,6 +250,8 @@ class ChatSync(
 
             // 4. Server models.
             syncServers(state)
+            // 5. The Hugging Face token (gated models).
+            runCatching { syncHfToken(state) }
             writeState(state)
             val size = runCatching { client.rootSize() }.getOrDefault(-1L)
             val parts = listOfNotNull(
@@ -331,6 +337,42 @@ class ChatSync(
             } else {
                 state.put("servers", JSONObject().put("hash", hash).put("tag", client.upload(file, localText)))
             }
+        }
+    }
+
+    /**
+     * settings/hf_token.json = {"token", "updatedAt"}. A set token is never replaced by an empty one, in either
+     * direction: an empty side takes the other's, two different set tokens keep the newer. So "Remove" on one device
+     * clears it there only until the next sync brings the synced one back.
+     */
+    private fun syncHfToken(state: JSONObject) {
+        val hf = com.bigmoe.onedge.ui.models.HfAuth
+        hf.load(appContext)
+        val file = "$SETTINGS/hf_token.json"
+        val s = state.optJSONObject("hfToken")
+        val r = client.list(SETTINGS).firstOrNull { it.name == "hf_token.json" }
+        val localHash = (hf.token + "|" + hf.updatedAt).hashCode().toString()
+        val localChanged = s == null || s.optString("hash") != localHash
+        val remoteChanged = r != null && (s == null || s.optString("tag") != r.tag)
+        if (!localChanged && !remoteChanged) return
+        fun upload() {
+            if (hf.token.isBlank()) return
+            val text = JSONObject().put("token", hf.token).put("updatedAt", hf.updatedAt).toString()
+            val tag = client.upload(file, text)
+            state.put("hfToken", JSONObject().put("hash", localHash).put("tag", tag))
+        }
+        if (r == null) { upload(); return }
+        val o = runCatching { JSONObject(client.download(file) ?: return) }.getOrNull() ?: return
+        val remoteToken = o.optString("token").trim()
+        val remoteAt = o.optLong("updatedAt", 0L)
+        when {
+            remoteToken.isBlank() -> upload()
+            hf.token.isBlank() || (remoteToken != hf.token && remoteAt > hf.updatedAt) -> {
+                hf.takeSynced(appContext, remoteToken, remoteAt)
+                state.put("hfToken", JSONObject().put("hash", (hf.token + "|" + hf.updatedAt).hashCode().toString()).put("tag", r.tag))
+            }
+            remoteToken != hf.token -> upload()
+            else -> state.put("hfToken", JSONObject().put("hash", localHash).put("tag", r.tag))
         }
     }
 

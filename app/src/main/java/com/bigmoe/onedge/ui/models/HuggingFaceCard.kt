@@ -498,7 +498,7 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
             }
             if (tokenOpen) {
                 Text(
-                    "Gated or private repos (you accepted their terms on huggingface.co) need your Hugging Face access token: huggingface.co → Settings → Access Tokens, type Read. It stays on this device: not in the settings export, not synced.",
+                    "Gated or private repos (you accepted their terms on huggingface.co) need your Hugging Face access token: huggingface.co → Settings → Access Tokens, type Read. It is kept on this device and, with OneDrive sync on, in your own OneDrive (so your other devices get it); never in the settings export. An empty token never replaces a set one: Remove clears it here only, and with sync on the synced token comes back.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 androidx.compose.material3.OutlinedTextField(
