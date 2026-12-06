@@ -209,6 +209,14 @@ class ChatRepository(
         return updateUserMessageContent(sessionId, messageId, content)
     }
 
+    /** Removes the messages [ids] of [sessionId] (and their attachments), e.g. a half answer a Continue replaces. */
+    suspend fun removeMessages(sessionId: String, ids: List<String>) {
+        for (chunk in ids.chunked(REMOVE_CHUNK)) {
+            attachmentDao?.deleteForMessages(sessionId, chunk)
+            messageDao.deleteMessagesByIds(sessionId, chunk)
+        }
+    }
+
     /** The messages of the turn answering [userId]: everything after it up to the next user message. */
     private fun turnOf(all: List<ChatMessageEntity>, userId: String): Pair<ChatMessageEntity, List<ChatMessageEntity>>? {
         val index = all.indexOfFirst { it.id == userId && it.role == MessageRole.USER }

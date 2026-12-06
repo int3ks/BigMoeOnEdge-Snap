@@ -1047,7 +1047,8 @@ class ChatViewModel(
      * Continue a run that was stopped before its final answer (the last message is an answer marked Stopped or a
      * tool result): everything gathered stays in the history, so instead of a new run from the start the model gets
      * a short hidden note with the end of its reasoning so far (reasoning is never part of the history) and is asked
-     * to go on from there. Saved as a CONTEXT message, so it is not shown as the user's message.
+     * to go on from there. Saved as a CONTEXT message, so it is not shown as the user's message. A half answer the stop
+     * cut off is removed first, so the new answer replaces it.
      */
     fun continueStopped() {
         val state = _uiState.value
@@ -1079,7 +1080,12 @@ class ChatViewModel(
                     if (tail.isNotBlank()) append(" The end of your reasoning so far:\n").append(tail).append("\n")
                     append(" Continue from there.]")
                 }
-                val history = stored.map { HistoryMessage(it.id, it.role, it.content) }
+                // A half answer the stop cut off is removed: the model writes its answer anew from there (its reasoning
+                // is in the note above), so the chat does not show the beginning twice. Tool calls and results stay.
+                val half = stored.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT && it.note == com.bigmoe.onedge.core.AgentController.NOTE_STOPPED }
+                // The engine keeps the shared beginning of its context and recomputes from where the new prompt differs.
+                if (half != null) repository.removeMessages(session.id, listOf(half.id))
+                val history = stored.filter { it.id != half?.id }.map { HistoryMessage(it.id, it.role, it.content) }
                 repository.addMessage(session.id, NewMessage(MessageRole.CONTEXT, note))
                 val sink = RunSink(session.id, settings, note.length)
                 started = generationManager.start(
