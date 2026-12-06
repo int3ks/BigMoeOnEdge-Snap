@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Dense weights default by RAM.** With no choice of its own a device under 16 GB of RAM (reported total under 14 GiB) now uses Mmap, from 16 GB on Anon stays: as Anon the dense weights went to swap while the app was in the background, which on the S25 Ultra (RAM Plus: swap on flash) made decode crawl (0.1 t/s) afterwards; as Mmap Android drops them and they are read from the model file again. A choice made in Settings stays. `EngineSettingsDataStore.deviceDenseDefault`.
+
 - **Dense weights: all four explained at once, in German too.** Settings → Dense weights lists every choice with its description (the chosen one stressed) instead of only the chosen one's; the descriptions now say what happens under memory pressure (Anon goes to swap, which is on flash with Samsung RAM Plus / Honor RAM Turbo; Pinned cannot be reclaimed at all). German texts added.
 
 - **Continue a stopped run.** Under a run stopped before its final answer (last message: an answer marked Stopped, or a tool result) a Continue button appears. Tool calls and results are already in the history; what the model lost is its reasoning (never part of the history), so Continue sends a short hidden note (CONTEXT message) with the last ~600 characters of the run's reasoning and asks it to go on from there, instead of starting over like Regenerate. The button shows also while no model is loaded: a tap then loads the chat's last model (or asks which one), like sending does, and continues once it is loaded. `ui/chat/ChatViewModel.kt` (`continueStopped`), `ui/chat/ChatScreen.kt`.

@@ -111,9 +111,9 @@ private fun denseLabel(d: DenseWeights) = when (d) {
 }
 
 private fun denseBlurb(d: DenseWeights) = when (d) {
-    DenseWeights.MMAP -> t("Left to the kernel, read from the model file when first touched. Under memory pressure they are dropped and read from flash again. The baseline.")
+    DenseWeights.MMAP -> t("Left to the kernel, read from the model file when first touched. Under memory pressure they are dropped and read from flash again. The default under 16 GB of RAM.")
     DenseWeights.WARMED -> t("As Mmap, but read in once at load, so the first tokens do not wait for flash. Best when the model fits in RAM.")
-    DenseWeights.ANONYMOUS -> t("Read into the app's own memory. Under memory pressure they are swapped (zram) instead of dropped, so a refault costs no flash read, unless the phone's swap itself lies on flash (Samsung RAM Plus, Honor RAM Turbo). The default.")
+    DenseWeights.ANONYMOUS -> t("Read into the app's own memory. Under memory pressure they are swapped (zram) instead of dropped, so a refault costs no flash read, unless the phone's swap itself lies on flash (Samsung RAM Plus, Honor RAM Turbo). The default from 16 GB of RAM.")
     DenseWeights.PINNED -> t("As Anon, but Android cannot reclaim them at all, not even into swap: no slow tokens after the app was in the background. The memory stays taken, so on a phone with little RAM other apps are closed sooner.")
 }
 

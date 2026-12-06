@@ -370,6 +370,20 @@ fun loadConfigDiffers(loaded: LoadConfig, settings: EngineSettings, ignoreSpec: 
 }
 
 class EngineSettingsDataStore(private val context: Context) {
+    /**
+     * Dense weights when none was chosen: under 16 GB of RAM Mmap (Android drops them under pressure and they are
+     * read from the model file again; as Anon they went to swap, which on phones such as the S25 with RAM Plus lies on
+     * flash and made decode crawl after the app was in the background), Anon from 16 GB on. A 16 GB device reports
+     * about 15 GB total, so the line is drawn at 14 GiB.
+     */
+    private val deviceDenseDefault: DenseWeights by lazy {
+        val total = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+        }.getOrDefault(0L)
+        if (total in 1 until 14L * 1024 * 1024 * 1024) DenseWeights.MMAP else DenseWeights.ANONYMOUS
+    }
+
 
     private object Keys {
         val CONTEXT_LENGTH = intPreferencesKey("context_length")
@@ -513,7 +527,7 @@ class EngineSettingsDataStore(private val context: Context) {
             oDirect = p[Keys.O_DIRECT] ?: d.oDirect,
             overlap = p[Keys.OVERLAP] ?: d.overlap,
             ioTwoWave = p[Keys.IO_TWO_WAVE] ?: d.ioTwoWave,
-            denseWeights = enumOrDefault(p[Keys.DENSE_WEIGHTS], d.denseWeights),
+            denseWeights = enumOrDefault(p[Keys.DENSE_WEIGHTS], deviceDenseDefault),
             rowStreamMb = p[Keys.ROW_STREAM_MB] ?: d.rowStreamMb,
             nExpertUsed = p[Keys.N_EXPERT_USED] ?: d.nExpertUsed,
             dropColdPct = p[Keys.DROP_COLD_PCT] ?: d.dropColdPct,
