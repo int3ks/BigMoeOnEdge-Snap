@@ -218,6 +218,9 @@ class ModelManager(
     }
 
     /** The folder whose GGUFs are listed automatically, or null when switched off. */
+    /** The app's own model storage (older imports; new models go to the model folder). */
+    fun appModelsDir(): File = modelsDir
+
     fun modelFolder(): File? {
         val f = modelFolderFile
         if (!f.isFile) return defaultModelFolder

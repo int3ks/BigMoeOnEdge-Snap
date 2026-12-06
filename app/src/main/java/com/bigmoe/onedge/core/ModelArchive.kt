@@ -403,14 +403,16 @@ class ModelArchive(
      * Moves a model (from Downloads or the model folder) into the source at [sourcePath]: copy, check, then delete the
      * source file, file by file - a split model never needs more free space than one shard.
      */
-    suspend fun moveToArchive(set: GgufSet, sourcePath: String, onProgress: (copied: Long, total: Long) -> Unit) = withContext(io) {
+    suspend fun moveToArchive(
+        set: GgufSet, sourcePath: String, onProgress: (copied: Long, total: Long) -> Unit, keepSource: Boolean = false
+    ) = withContext(io) {
         val src = sources().firstOrNull { samePath(it.path, sourcePath) } ?: throw IOException("Unknown archive source: $sourcePath")
         val dir = File(src.path)
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("${src.name} is not connected: ${dir.path}")
         if (!dir.canWrite()) throw IOException("${src.name} cannot be written: ${dir.path}")
         if (!set.complete) throw IOException("Only ${set.files.size} of ${set.shardCount} shards of ${set.displayName} are there.")
         val options = modelManager.exportOptions(File(set.files.first().parentFile, set.name).path)
-        moveFiles(set, dir, onProgress)
+        moveFiles(set, dir, onProgress, keepSource)
         if (options.isNotEmpty()) runCatching { writeSidecar(File(dir, set.name), options) }
         runCatching { cacheDir.mkdirs(); lastTargetFile.writeText(src.path) }
         indexNames = indexNames + set.name
@@ -425,7 +427,23 @@ class ModelArchive(
         moveFiles(set, dir, onProgress)
     }
 
-    private suspend fun moveFiles(set: GgufSet, dir: File, onProgress: (Long, Long) -> Unit) {
+    /**
+     * Deletes a model of the model folder (or the app's own storage) from the device: every shard of it. Its settings
+     * stay (they come back when the same file is there again). Never touches an archive source.
+     */
+    suspend fun deleteModelFiles(path: String) = withContext(io) {
+        val set = setOf(File(path))
+        val folder = modelManager.modelFolder()?.let { runCatching { it.canonicalPath }.getOrNull() }
+        val own = runCatching { modelManager.appModelsDir().canonicalPath }.getOrNull()
+        for (f in set.files) {
+            val dir = runCatching { f.parentFile?.canonicalPath }.getOrNull()
+            if (dir == null || (dir != folder && dir != own)) throw IOException("${f.name} is not in the model folder; nothing was deleted.")
+        }
+        val failed = set.files.filter { it.exists() && !it.delete() }
+        if (failed.isNotEmpty()) throw IOException("Could not delete ${failed.joinToString { it.name }}.")
+    }
+
+    private suspend fun moveFiles(set: GgufSet, dir: File, onProgress: (Long, Long) -> Unit, keepSource: Boolean = false) {
         set.files.firstOrNull { src -> File(dir, src.name).let { it.exists() && it.length() != src.length() } }?.let {
             throw IOException("A different file named ${it.name} is already in ${dir.path}.")
         }
@@ -437,9 +455,9 @@ class ModelArchive(
             val size = src.length()
             if (dst.isFile && dst.length() == size) {
                 // Already there (an earlier move was interrupted after the copy): only the source is left to remove.
-                src.delete()
+                if (!keepSource) src.delete()
                 copied += size
-            } else if (src.renameTo(dst)) {
+            } else if (!keepSource && src.renameTo(dst)) {
                 copied += size
             } else {
                 if (dir.usableSpace < size + SPACE_MARGIN) {
@@ -447,7 +465,7 @@ class ModelArchive(
                 }
                 copyFile(src, dst, resume = false) { n -> copied += n; onProgress(copied, set.sizeBytes) }
                 if (dst.length() != size) throw IOException("${src.name} was not copied completely; the original was kept.")
-                if (!src.delete()) throw IOException("${src.name} was copied, but the original could not be deleted.")
+                if (!keepSource && !src.delete()) throw IOException("${src.name} was copied, but the original could not be deleted.")
             }
             onProgress(copied, set.sizeBytes)
         }

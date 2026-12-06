@@ -71,6 +71,8 @@ fun ModelScreen(
     var sharedPathAccessGranted by remember { mutableStateOf(hasSharedPathAccess(context)) }
     var showAdvancedPath by remember { mutableStateOf(false) }
     var targetIncompleteImportId by remember { mutableStateOf<String?>(null) }
+    // The model whose "Delete…" asks for confirmation (with whether a copy is in the archive).
+    var deleteAsk by remember { mutableStateOf<Pair<com.bigmoe.onedge.core.ModelFile, Boolean>?>(null) }
     var targetMtpModelPath by remember { mutableStateOf<String?>(null) }
     var targetLoraModelPath by remember { mutableStateOf<String?>(null) }
     var targetMmprojModelPath by remember { mutableStateOf<String?>(null) }
@@ -492,13 +494,22 @@ fun ModelScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (entry.reachable) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error
                             )
-                            // Deletes this file only; a copy of the same model elsewhere stays.
-                            OutlinedButton(onClick = { viewModel.clearCopy(model.path) }, enabled = ui.importProgress == null) {
-                                Text(if (inModelFolder) "Delete this copy (settings are kept)" else "Clear copy (settings are kept)")
-                            }
-                        } else if (inModelFolder && ui.archiveSources.isNotEmpty()) {
-                            TextButton(onClick = { viewModel.moveModelToArchive(model.path) }, enabled = ui.importProgress == null) {
-                                Text("Move to archive")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (inModelFolder || model.inAppStorage) {
+                                // Copy: the model stays here (e.g. to test the same model on the phone too); delete it later if wanted.
+                                if (!isCopy && ui.archiveSources.isNotEmpty()) {
+                                    TextButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
+                                        Text("Copy to archive")
+                                    }
+                                }
+                                TextButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
+                                    Text("Delete…", color = MaterialTheme.colorScheme.error)
+                                }
+                            } else {
+                                // A file used where it lies (archive, other folder): only the list entry goes.
+                                TextButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
+                                Text("The file stays where it is.", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -545,10 +556,29 @@ fun ModelScreen(
             dismissButton = { TextButton(onClick = { addSource = null }) { Text("Cancel") } }
         )
     }
+    deleteAsk?.let { (m, inArchive) ->
+        AlertDialog(
+            onDismissRequest = { deleteAsk = null },
+            title = { Text("Delete ${m.displayName}?") },
+            text = {
+                Text(
+                    "The model file (all its parts, ${com.bigmoe.onedge.core.ModelManager.formatBytes(m.sizeBytes)}) is deleted from " +
+                        "${java.io.File(m.path).parent}. If it is loaded it is unloaded first. Its settings are kept.\n\n" +
+                        if (inArchive) "A copy is in the archive." else "It is NOT in the archive: to use it again you have to download it again."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteModelFiles(m.path); deleteAsk = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteAsk = null }) { Text("Cancel") } }
+        )
+    }
     ui.pendingArchiveMove?.let { pending ->
         AlertDialog(
             onDismissRequest = viewModel::dismissArchiveMove,
-            title = { Text("Move ${pending.set.displayName} to") },
+            title = { Text((if (pending.copy) "Copy " else "Move ") + "${pending.set.displayName} to") },
             text = {
                 Column {
                     pending.choices.forEach { src ->
@@ -900,9 +930,6 @@ private fun ModelRow(
                 IconButton(onClick = { renameDialog = true }) {
                     Icon(Icons.Default.Edit, contentDescription = "Display name")
                 }
-                IconButton(onClick = onDelete, enabled = !busy) {
-                    Icon(Icons.Default.Delete, contentDescription = "Remove model")
-                }
             }
             // Guess-ahead settings apply to every model (card above the list); only the drafter file is per model. It can
             // always be attached: with Guess ahead off it simply waits until MTP is switched on.
@@ -920,7 +947,6 @@ private fun ModelRow(
                 androidx.compose.material3.HorizontalDivider()
                 memory()
                 archiveAction()
-                if (!model.inAppStorage) Text("This file stays in its original folder; removing it here only unregisters it.", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

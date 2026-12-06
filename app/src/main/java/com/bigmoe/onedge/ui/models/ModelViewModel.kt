@@ -32,7 +32,9 @@ data class ImportProgress(val name: String, val copiedBytes: Long, val totalByte
 data class PendingArchiveMove(
     val set: com.bigmoe.onedge.core.GgufSet,
     val choices: List<com.bigmoe.onedge.core.ArchiveSource>,
-    val loadedPath: String?
+    val loadedPath: String?,
+    /** Copy (the model stays in the model folder) instead of move. */
+    val copy: Boolean = false
 )
 
 /** A load the person still has to confirm because the pre-flight checks found something ([advice]). */
@@ -562,15 +564,36 @@ class ModelViewModel(
         chooseArchiveTarget(archive.setOf(File(path)), loadedPath = path)
     }
 
-    /** One connected source: move there. Several: ask which (the last used first). None: say so. */
-    private fun chooseArchiveTarget(set: com.bigmoe.onedge.core.GgufSet, loadedPath: String?) {
+    /** A model of the model folder is copied to the archive and stays here (e.g. to test it on another device too). */
+    fun copyModelToArchive(path: String) {
+        val archive = modelArchive ?: return
+        chooseArchiveTarget(archive.setOf(File(path)), loadedPath = null, copy = true)
+    }
+
+    /** Deletes a model of the model folder from the device (all shards; the user confirmed). Settings are kept. */
+    fun deleteModelFiles(path: String) {
+        val archive = modelArchive ?: return
+        viewModelScope.launch {
+            try {
+                if (engineModelPath()?.let { File(it).canonicalPath } == File(path).canonicalPath) engineController.unload()
+                archive.deleteModelFiles(path)
+                _uiState.update { it.copy(message = "Deleted. The settings of this model are kept.") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(message = e.message ?: "Could not delete the model") }
+            }
+            refresh()
+        }
+    }
+
+    /** One connected source: move (or copy) there. Several: ask which (the last used first). None: say so. */
+    private fun chooseArchiveTarget(set: com.bigmoe.onedge.core.GgufSet, loadedPath: String?, copy: Boolean = false) {
         val archive = modelArchive ?: return
         viewModelScope.launch {
             val targets = archive.writableSources()
             when {
                 targets.isEmpty() -> _uiState.update { it.copy(message = "No archive source is connected (or none can be written).") }
-                targets.size == 1 -> moveToArchive(set, targets.first(), loadedPath)
-                else -> _uiState.update { it.copy(pendingArchiveMove = PendingArchiveMove(set, targets, loadedPath)) }
+                targets.size == 1 -> moveToArchive(set, targets.first(), loadedPath, copy)
+                else -> _uiState.update { it.copy(pendingArchiveMove = PendingArchiveMove(set, targets, loadedPath, copy)) }
             }
         }
     }
@@ -578,7 +601,7 @@ class ModelViewModel(
     fun confirmArchiveMove(source: com.bigmoe.onedge.core.ArchiveSource) {
         val pending = _uiState.value.pendingArchiveMove ?: return
         _uiState.update { it.copy(pendingArchiveMove = null) }
-        moveToArchive(pending.set, source, pending.loadedPath)
+        moveToArchive(pending.set, source, pending.loadedPath, pending.copy)
     }
 
     /** Walks the app's storage and lists what uses it (Models page, bottom). */
@@ -610,11 +633,13 @@ class ModelViewModel(
 
     fun dismissArchiveMove() { _uiState.update { it.copy(pendingArchiveMove = null) } }
 
-    private fun moveToArchive(set: com.bigmoe.onedge.core.GgufSet, source: com.bigmoe.onedge.core.ArchiveSource, loadedPath: String?) {
+    private fun moveToArchive(
+        set: com.bigmoe.onedge.core.GgufSet, source: com.bigmoe.onedge.core.ArchiveSource, loadedPath: String?, copy: Boolean = false
+    ) {
         val archive = modelArchive ?: return
-        archiveJob(set.displayName, "Moved to ${source.name}.") { onProgress ->
-            if (loadedPath != null && engineModelPath() == loadedPath) engineController.unload()
-            archive.moveToArchive(set, source.path, onProgress)
+        archiveJob(set.displayName, if (copy) "Copied to ${source.name}." else "Moved to ${source.name}.") { onProgress ->
+            if (!copy && loadedPath != null && engineModelPath() == loadedPath) engineController.unload()
+            archive.moveToArchive(set, source.path, onProgress, keepSource = copy)
         }
     }
 
