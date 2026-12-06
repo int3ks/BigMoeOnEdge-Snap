@@ -37,8 +37,9 @@ import java.util.concurrent.atomic.AtomicLong
  * Each job keeps its state in filesDir/hfdl/<id>.json (url, target, size, per-chunk position), so a job
  * survives a network drop, an app update or a crash and resumes where it stopped. The data goes into
  * `<target>.part`, preallocated to the full size; every chunk writes its own range. When all chunks are
- * done the file is renamed to its final name. Jobs run one after another (a split model's parts in order),
- * each with [connections] parallel ranges.
+ * done the file is renamed to its final name. Up to [MAX_PARALLEL] jobs run at the same time (a split model's
+ * parts together), each with [connections] parallel ranges. A job can be paused ("paused": true in its file; the
+ * running transfer stops, the .part and the positions stay) and resumed later.
  */
 object HfDl {
     data class Item(val id: String, val name: String, val done: Long, val total: Long, val bytesPerSec: Long, val state: String)
@@ -49,6 +50,8 @@ object HfDl {
     val finished = MutableStateFlow(0)
 
     @Volatile var connections = 5
+    /** Jobs downloading at the same time; more than this wait. */
+    const val MAX_PARALLEL = 3
 
     internal fun dir(context: Context) = File(context.filesDir, "hfdl").also { it.mkdirs() }
 
@@ -68,7 +71,34 @@ object HfDl {
         publish(context)
     }
 
+    /** Pause a job: its running transfer stops at the next block, the downloaded part stays for [resumeJob]. */
+    fun pause(context: Context, id: String) {
+        setPaused(context, id, true)
+        pausing += id
+        live.remove(id)
+        publish(context)
+    }
+
+    /** Resume a paused (or waiting) job. */
+    fun resumeJob(context: Context, id: String) {
+        setPaused(context, id, false)
+        pausing -= id
+        publish(context)
+        start(context)
+    }
+
+    internal fun isPaused(f: File): Boolean = runCatching { JSONObject(f.readText()).optBoolean("paused", false) }.getOrDefault(false)
+
+    private fun setPaused(context: Context, id: String, paused: Boolean) {
+        val f = File(dir(context), "$id.json")
+        runCatching {
+            val o = JSONObject(f.readText()).put("paused", paused)
+            val tmp = File(f.path + ".tmp"); tmp.writeText(o.toString()); tmp.renameTo(f)
+        }
+    }
+
     internal val cancelled = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    internal val pausing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     internal val live = java.util.concurrent.ConcurrentHashMap<String, Item>()
 
     /** The list the UI shows: jobs on disk, with live numbers for the running one. */
@@ -81,7 +111,7 @@ object HfDl {
                 val ch = o.getJSONArray("chunks")
                 var done = 0L
                 for (i in 0 until ch.length()) { val c = ch.getJSONObject(i); done += c.getLong("pos") - c.getLong("start") }
-                Item(id, File(o.getString("target")).name, done, o.getLong("size"), 0, if (done > 0) "paused" else "waiting")
+                Item(id, File(o.getString("target")).name, done, o.getLong("size"), 0, if (o.optBoolean("paused", false)) "paused" else "waiting")
             }.getOrNull()
         }
     }
@@ -94,7 +124,7 @@ object HfDl {
     /** Resume pending jobs (at app start). */
     fun resume(context: Context) {
         publish(context)
-        if (_items.value.isNotEmpty()) runCatching { start(context) }
+        if (_items.value.any { it.state != "paused" }) runCatching { start(context) }
     }
 }
 
@@ -112,13 +142,33 @@ class HfDownloadService : Service() {
             wake = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bigmoe:hfdl").apply { acquire(12 * 60 * 60 * 1000L) }
             scope.launch {
+                val runningJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+                val notifier = launch {
+                    while (isActive) {
+                        delay(1000)
+                        val now = HfDl.live.values.filter { it.bytesPerSec > 0 || it.done > 0 }
+                        if (now.isEmpty()) continue
+                        val title = if (now.size == 1) now[0].name else "${now.size} downloads"
+                        post(title, now.sumOf { it.done }, now.sumOf { it.total }, now.sumOf { it.bytesPerSec })
+                    }
+                }
                 try {
                     while (isActive) {
-                        val next = HfDl.dir(this@HfDownloadService).listFiles { f -> f.name.endsWith(".json") }
-                            ?.minByOrNull { it.name } ?: break
-                        runJob(next)
+                        runningJobs.entries.removeIf { !it.value.isActive }
+                        val eligible = HfDl.dir(this@HfDownloadService).listFiles { f -> f.name.endsWith(".json") }
+                            ?.sortedBy { it.name }
+                            ?.filter { it.name.removeSuffix(".json") !in runningJobs && !HfDl.isPaused(it) }
+                            ?: emptyList()
+                        if (runningJobs.isEmpty() && eligible.isEmpty()) break
+                        for (f in eligible.take(HfDl.MAX_PARALLEL - runningJobs.size)) {
+                            val id = f.name.removeSuffix(".json")
+                            HfDl.pausing -= id
+                            runningJobs[id] = launch { runCatching { runJob(f) } }
+                        }
+                        delay(1000)
                     }
                 } finally {
+                    notifier.cancel()
                     running = false
                     runCatching { wake?.release() }
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -150,6 +200,7 @@ class HfDownloadService : Service() {
         var attempt = 0
         while (true) {
             if (id in HfDl.cancelled || !stateFile.exists()) return
+            if (id in HfDl.pausing) { HfDl.live.remove(id); HfDl.publish(this); return }
             try {
                 if (size <= 0) {
                     size = probeSize(url)
@@ -173,6 +224,7 @@ class HfDownloadService : Service() {
                 RandomAccessFile(part, "rw").use { if (it.length() != size) it.setLength(size) }
                 downloadChunks(id, url, part, size, o, chunks, stateFile)
                 if (id in HfDl.cancelled || !stateFile.exists()) { part.delete(); return }
+                if (id in HfDl.pausing) { HfDl.live.remove(id); HfDl.publish(this); return }
                 if (target.exists()) target.delete()
                 if (!part.renameTo(target)) error("rename failed")
                 stateFile.delete()
@@ -182,12 +234,14 @@ class HfDownloadService : Service() {
                 return
             } catch (e: Exception) {
                 if (id in HfDl.cancelled || !stateFile.exists()) { part.delete(); HfDl.live.remove(id); HfDl.publish(this); return }
+                if (id in HfDl.pausing) { HfDl.live.remove(id); HfDl.publish(this); return }
                 attempt++
                 val wait = if (e.message?.contains("429") == true) 30_000L else minOf(60_000L, 2_000L * attempt)
                 HfDl.live[id] = (HfDl.live[id] ?: HfDl.Item(id, target.name, 0, size, 0, "")).copy(state = "retry in ${wait / 1000} s (${e.message})", bytesPerSec = 0)
                 HfDl.publish(this)
-                post("Retrying ${target.name}", 0, 0)
-                delay(wait)
+                // Wait in steps, so a pause or cancel during the wait takes effect.
+                var waited = 0L
+                while (waited < wait && id !in HfDl.pausing && id !in HfDl.cancelled) { delay(500); waited += 500 }
             }
         }
     }
@@ -229,9 +283,9 @@ class HfDownloadService : Service() {
                 val t = System.nanoTime()
                 val rate = ((now - last) * 1_000_000_000L / maxOf(1L, t - t0))
                 last = now; t0 = t
+                if (id in HfDl.pausing) continue
                 HfDl.live[id] = HfDl.Item(id, name, now, size, rate, "${chunks.length()} connections")
                 HfDl.publish(this@HfDownloadService)
-                post(name, now, size, rate)
                 if (t - lastSave > 2_000_000_000L) {
                     for (i in 0 until chunks.length()) chunks.getJSONObject(i).put("pos", pos[i].get())
                     if (stateFile.exists()) save(stateFile, o)
@@ -252,6 +306,7 @@ class HfDownloadService : Service() {
                             c.inputStream.use { ins ->
                                 while (pos[i].get() <= end) {
                                     if (id in HfDl.cancelled) error("cancelled")
+                                    if (id in HfDl.pausing) error("paused")
                                     val want = minOf(buf.size.toLong(), end - pos[i].get() + 1).toInt()
                                     val n = ins.read(buf, 0, want)
                                     if (n < 0) break

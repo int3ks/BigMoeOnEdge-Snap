@@ -34,6 +34,11 @@ class OnEdgeApplication : Application() {
         }.start()
         container.startPerfLog() // before MemoryWatch: it reports a crashed run once, at start
         MemoryWatch.start(this, container.engineController.state)
+        // Permanent notification (and foreground priority) while a model is loaded, with an Unload button.
+        com.bigmoe.onedge.core.ModelLoadedService.follow(
+            this, container.engineController.state,
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        )
         container.followCpuCoreSetting()
         container.trackModelUse()
         container.autoLoadLastModelIfEnabled()

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -427,8 +429,10 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
-                        if (d.bytesPerSec == 0L && (d.state == "paused" || d.state == "waiting"))
-                            TextButton(onClick = { runCatching { HfDl.start(context) } }) { Text("Resume") }
+                        if (d.state == "paused")
+                            TextButton(onClick = { runCatching { HfDl.resumeJob(context, d.id) } }) { Text("Resume") }
+                        else
+                            TextButton(onClick = { runCatching { HfDl.pause(context, d.id) } }) { Text("Pause") }
                         TextButton(onClick = { HfDl.cancel(context, d.id) }) { Text("Cancel") }
                     }
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
@@ -463,29 +467,17 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 keyboardActions = KeyboardActions(onSearch = { search() }),
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = formats.isEmpty(), onClick = { formats = emptySet() }, label = { Text("any") })
-                HF_FORMATS.forEach { f ->
-                    FilterChip(selected = f in formats, onClick = { formats = if (f in formats) formats - f else formats + f }, label = { Text(f) })
-                }
-            }
+            QuantPicker(formats) { formats = it }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Sort:", style = MaterialTheme.typography.bodySmall)
                 listOf("downloads" to "Downloads", "createdAt" to "Newest", "size" to "Size (smallest)").forEach { (k, l) ->
                     FilterChip(selected = sortBy == k, onClick = { sortBy = k }, label = { Text(l) })
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Params from:", style = MaterialTheme.typography.bodySmall)
-                listOf(0, 4, 8, 12, 20, 30, 60, 100).forEach { b ->
-                    FilterChip(selected = minB == b, onClick = { minB = b }, label = { Text(if (b == 0) "any" else "${b}B") })
-                }
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("to:", style = MaterialTheme.typography.bodySmall)
-                listOf(8, 16, 40, 60, 80, 130, 250, 0).forEach { b ->
-                    FilterChip(selected = maxB == b, onClick = { maxB = b }, label = { Text(if (b == 0) "any" else "${b}B") })
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Params", style = MaterialTheme.typography.bodySmall)
+                ParamPicker("from", minB, listOf(0, 1, 2, 4, 8, 12, 20, 24, 30, 35, 60, 80, 100, 120, 200)) { minB = it }
+                ParamPicker("to", maxB, listOf(4, 8, 12, 16, 24, 32, 40, 60, 80, 100, 130, 200, 250, 400, 0)) { maxB = it }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Connections per file:", style = MaterialTheme.typography.bodySmall)
@@ -590,6 +582,64 @@ fun HuggingFaceScreen(modelsDir: String, onMoved: () -> Unit) {
     ) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(padding)) {
             item { HuggingFaceCard(modelsDir, startOpen = true, onMoved = onMoved) }
+        }
+    }
+}
+
+
+/** Quants as a drop-down with check boxes (several at once, none = any) and a field for a quant not in the list. */
+@Composable
+private fun QuantPicker(formats: Set<String>, onChange: (Set<String>) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf("") }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Quants: " + if (formats.isEmpty()) "any" else formats.sorted().joinToString(", "), maxLines = 1)
+            Text(" ▼")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = custom, onValueChange = { custom = it }, singleLine = true,
+                    label = { Text("Other quant (e.g. Mix-33G)") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (custom.isNotBlank()) { onChange(formats + custom.trim()); custom = "" }
+                    }),
+                    modifier = Modifier.width(220.dp)
+                )
+                TextButton(onClick = { if (custom.isNotBlank()) { onChange(formats + custom.trim()); custom = "" } }) { Text("Add") }
+            }
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("any") },
+                leadingIcon = { androidx.compose.material3.Checkbox(checked = formats.isEmpty(), onCheckedChange = null) },
+                onClick = { onChange(emptySet()) }
+            )
+            (HF_FORMATS + formats.filter { f -> HF_FORMATS.none { it.equals(f, true) } }).forEach { f ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(f) },
+                    leadingIcon = { androidx.compose.material3.Checkbox(checked = f in formats, onCheckedChange = null) },
+                    onClick = { onChange(if (f in formats) formats - f else formats + f) }
+                )
+            }
+        }
+    }
+}
+
+/** A parameter bound (billions) as a drop-down; 0 = any. */
+@Composable
+private fun ParamPicker(label: String, value: Int, options: List<Int>, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun text(b: Int) = if (b == 0) "any" else "${b}B"
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text("$label ${text(value)} ▼") }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { b ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(text(b) + if (b == value) "  ✓" else "") },
+                    onClick = { onChange(b); open = false }
+                )
+            }
         }
     }
 }

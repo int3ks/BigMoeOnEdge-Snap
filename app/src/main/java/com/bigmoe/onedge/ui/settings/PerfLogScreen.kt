@@ -158,12 +158,24 @@ fun PerfLogScreen(
         )
     }
     if (exportOpen) {
+        // The app builds that recorded the shown entries: (versionCode, name, time of its first entry), newest first.
+        val codeOf = { e: com.bigmoe.onedge.data.local.entity.PerfEventEntity ->
+            runCatching { org.json.JSONObject(e.data).optInt("appCode", 0) }.getOrDefault(0)
+        }
+        val versions = remember(shown) {
+            shown.mapNotNull { e ->
+                val o = runCatching { org.json.JSONObject(e.data) }.getOrNull() ?: return@mapNotNull null
+                val code = o.optInt("appCode", 0)
+                if (code <= 0) null else Triple(code, o.optString("app").ifBlank { code.toString() }, e.at)
+            }.groupBy { it.first }.map { (code, l) -> Triple(code, l.first().second, l.minOf { it.third }) }.sortedByDescending { it.first }
+        }
         ExportDialog(
             firstAt = shown.firstOrNull()?.at ?: 0L,
+            versions = versions,
             onDismiss = { exportOpen = false },
-            onExport = { since, logs ->
+            onExport = { since, minCode, logs ->
                 exportOpen = false
-                val sel = if (since == null) shown else shown.filter { it.at >= since }
+                val sel = shown.filter { (since == null || it.at >= since) && (minCode == null || codeOf(it) >= minCode) }
                 scope.launch { exportReport(context, container, PerfAnalyzer.report(sel, null, ram), sel, logs) }
             }
         )
@@ -209,17 +221,27 @@ fun PerfLogScreen(
  * log files of that period goes in.
  */
 @Composable
-private fun ExportDialog(firstAt: Long, onDismiss: () -> Unit, onExport: (since: Long?, logs: List<File>) -> Unit) {
+private fun ExportDialog(
+    firstAt: Long,
+    versions: List<Triple<Int, String, Long>>,
+    onDismiss: () -> Unit,
+    onExport: (since: Long?, minCode: Int?, logs: List<File>) -> Unit
+) {
     val context = LocalContext.current
     val container = (context.applicationContext as OnEdgeApplication).container
     var since by remember { mutableStateOf<Long?>(null) }
+    // Only entries of this app build and newer (null = every build); combines with the date.
+    var minCode by remember { mutableStateOf<Int?>(null) }
+    var versionsOpen by remember { mutableStateOf(false) }
+    val versionStart = versions.firstOrNull { it.first == minCode }?.third
     var picking by remember { mutableStateOf(false) }
     var includeLogs by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf<List<File>>(emptyList()) }
-    LaunchedEffect(since) {
+    LaunchedEffect(since, minCode) {
         val settings = container.settingsDataStore.settingsFlow.first()
+        val from = maxOf(since ?: firstAt, versionStart ?: 0L)
         logs = if (settings.logToFile) {
-            withContext(Dispatchers.IO) { com.bigmoe.onedge.core.LogFiles.filesSince(since ?: firstAt) }
+            withContext(Dispatchers.IO) { com.bigmoe.onedge.core.LogFiles.filesSince(from) }
         } else emptyList()
     }
     val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -241,6 +263,24 @@ private fun ExportDialog(firstAt: Long, onDismiss: () -> Unit, onExport: (since:
                         modifier = Modifier.clickable { picking = true }
                     )
                 }
+                if (versions.size > 1) {
+                    Text("From app version", style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.foundation.layout.Box {
+                        androidx.compose.material3.OutlinedButton(onClick = { versionsOpen = true }) {
+                            Text(versions.firstOrNull { it.first == minCode }?.let { "${it.second} and newer ▼" } ?: "All versions ▼")
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = versionsOpen, onDismissRequest = { versionsOpen = false }) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("All versions") }, onClick = { minCode = null; versionsOpen = false })
+                            versions.forEachIndexed { i, (code, name, _) ->
+                                val hint = when (i) { 0 -> " (newest)"; 1 -> " (one before)"; else -> "" }
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("$name and newer$hint") },
+                                    onClick = { minCode = code; versionsOpen = false }
+                                )
+                            }
+                        }
+                    }
+                }
                 if (logs.isNotEmpty()) {
                     val mb = logs.sumOf { it.length() } / (1024.0 * 1024.0)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +295,7 @@ private fun ExportDialog(firstAt: Long, onDismiss: () -> Unit, onExport: (since:
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onExport(since, if (includeLogs) logs else emptyList()) }) { Text("Export") } },
+        confirmButton = { TextButton(onClick = { onExport(since, minCode, if (includeLogs) logs else emptyList()) }) { Text("Export") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
     if (picking) {

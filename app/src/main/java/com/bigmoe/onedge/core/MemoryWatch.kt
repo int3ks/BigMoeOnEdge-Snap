@@ -172,7 +172,7 @@ object MemoryWatch {
     }
 
     /** Resident memory of this process (VmRSS) in MiB; shared device buffers of the NPU are not part of it. */
-    private fun appRssMb(): Long = runCatching {
+    fun appRssMb(): Long = runCatching {
         File("/proc/self/status").useLines { lines ->
             lines.firstOrNull { it.startsWith("VmRSS:") }?.filter { it.isDigit() }?.toLongOrNull()?.div(1024L)
         }

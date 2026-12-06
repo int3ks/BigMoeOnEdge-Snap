@@ -2,6 +2,11 @@
 
 ## Snap fork
 
+- **Notification while a model is loaded.** A foreground service (`core/ModelLoadedService.kt`) shows the loaded model, the app's memory (in RAM, in zram, free) every 5 s and an Unload button, for as long as a model is loading or loaded. As a foreground service the app also keeps a higher priority in the background, so Android ends it (and the model) later. No wake lock: an idle model needs no CPU.
+- **Downloads: pause, resume, several at once.** Every download has Pause or Resume; a paused job keeps its part and positions (`"paused"` in its job file) and survives app restarts. Up to three jobs download at the same time, so all parts of a split model run together (before, the second part waited and its Resume did nothing). The notification sums the running jobs. `HfDl`, `HfDownloadService`.
+- **Hugging Face search: drop-downs.** Quants are a drop-down with check boxes (several at once, none = any) and a field for a quant not in the list (e.g. Mix-33G); the parameter range is two drop-downs (from / to). `HuggingFaceCard`.
+- **Performance log export: from an app version.** Besides the start date the export can take only the entries of an app build and newer (the newest, the one before, …). `PerfLogScreen`.
+
 - **The Hugging Face token syncs through OneDrive.** With chat sync on, the token travels in the user's own OneDrive (`settings/hf_token.json`, like the server models' API keys), so every device can load gated models. An empty token never replaces a set one in either direction: an empty side takes the other's, two different set tokens keep the newer (by the time of the user's change). Still never in the settings export. `HfAuth`, `ChatSync.syncHfToken`.
 
 - **Two decoding presets: "Qwen4 (official)" and "MTP (guess ahead)".** Qwen4 uses the sampling its GGUFs carry (Temp 1.0, Top K 20, Top P 0.95). MTP keeps randomness low (Temp 0.4, Top K 20, Top P 0.9, Min P 0.1, no penalties) because a guess only counts when the drawn token equals it. The Hugging Face format guide's IQ4_XS line now says what was measured (Qwen4 Mix-33G: ~10 t/s, NPU prefill worked) instead of "slower, NPU no". `core/SamplingPreset.kt`, `ui/models/HuggingFaceCard.kt`.

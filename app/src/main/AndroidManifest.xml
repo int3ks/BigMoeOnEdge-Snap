@@ -114,6 +114,13 @@
         </service>
 
         <service
+            android:name=".core.ModelLoadedService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="keeps the user's loaded on-device AI model in memory" />
+        </service>
+
+        <service
             android:name=".ui.models.HfDownloadService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
