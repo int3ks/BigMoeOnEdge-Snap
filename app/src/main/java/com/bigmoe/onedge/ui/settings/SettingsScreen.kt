@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -480,11 +481,12 @@ private fun SettingsContent(
             // ------------------------------------------------------------ expert cache & RAM
             PerformanceGroup("Expert cache & RAM", "Cache size, Auto growth, droppable share, dense weights, mapping") {
             Hint("Fixed when a model opens: press Reload after changing them. Only the Auto cache moves while the model runs.")
+            if (!stream) Text(t("The loaded model runs without expert streaming: these settings are used from the next streamed load."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(12.dp))
             ChoiceSetting(
                 "Expert cache (MiB)",
                 Choices.CACHE.map { it to (if (it == 0) "off" else "$it MiB") },
-                selected = settings.cacheMb, enabled = stream
+                selected = settings.cacheMb
             ) { viewModel.updateCacheMb(it) }
             Hint("A resident expert costs no read, so a bigger cache means less waiting on flash, paid for in RAM. With Auto this is the minimum the cache grows from. A model's card can set its own. Speed tip: every reply shows its cache hit rate (\"cache NN%\") in its stats line; a low rate means flash is what slows you down.")
             if (settings.cacheMb in 1 until 1500) {
@@ -492,13 +494,13 @@ private fun SettingsContent(
                     "Allow a small expert cache (<1500 MiB)",
                     "Small caches may thrash and reduce performance. Enabled by default to preserve BigMoeOnEdge+'s existing behavior when one of the small cache sizes is selected.",
                     settings.forceCache,
-                    enabled = stream
                 ) { viewModel.updateForceCache(it) }
             }
+            if (!cacheOn) Text(t("The expert cache is off: Auto growth, the cold share and the cache-based options below are not used."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             SwitchRow(
                 "Auto: grow while RAM is free",
                 "The model opens with the cache above. While more than the reserve below (plus the headroom) is free and none of the app lands in zram, the cache grows in steps (once it is full; step and pace are set below). When free RAM falls under the reserve or the app's zram grows, it shrinks again, also during an answer, never under the cache above. Everything it grew by is offered to Android: starting another app makes the system drop that part at once instead of compressing or closing apps.",
-                settings.cacheGrow, enabled = cacheOn
+                settings.cacheGrow
             ) { viewModel.updateCacheGrow(it) }
             if (settings.cacheGrow) {
                 OutlinedTextField(
@@ -506,66 +508,69 @@ private fun SettingsContent(
                     onValueChange = { cacheFloorText = it.filter(Char::isDigit) },
                     label = { Text("Auto: keep this much RAM free (MiB)") },
                     singleLine = true,
-                    enabled = cacheOn,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+                SideBySide({
                 ChoiceSetting(
                     "Auto: growth step",
                     listOf(50, 100, 150, 250, 500).map { it to "$it MiB" },
-                    selected = settings.cacheGrowStepMb, enabled = cacheOn
+                    selected = settings.cacheGrowStepMb
                 ) { viewModel.updateCacheGrowStepMb(it) }
+                }, {
                 ChoiceSetting(
                     "Auto: time between growth steps",
                     listOf(2, 4, 6, 8, 15).map { it to "$it s" },
-                    selected = settings.cacheGrowEverySec, enabled = cacheOn
+                    selected = settings.cacheGrowEverySec
                 ) { viewModel.updateCacheGrowEverySec(it) }
+                }, {
                 ChoiceSetting(
                     "Auto: free RAM needed above the reserve to grow",
                     listOf(150, 300, 500, 750, 1000).map { it to "$it MiB" },
-                    selected = settings.cacheGrowHeadroomMb, enabled = cacheOn
+                    selected = settings.cacheGrowHeadroomMb
                 ) { viewModel.updateCacheGrowHeadroomMb(it) }
+                }, {
                 ChoiceSetting(
                     "Auto: least a shrink takes back",
                     listOf(100, 250, 500, 750).map { it to "$it MiB" },
-                    selected = settings.cacheShrinkMinMb, enabled = cacheOn
+                    selected = settings.cacheShrinkMinMb
                 ) { viewModel.updateCacheShrinkMinMb(it) }
+                }, {
                 ChoiceSetting(
                     "Auto: pause after a shrink",
                     listOf(5, 15, 30, 60).map { it to "$it s" },
-                    selected = settings.cacheQuietSec, enabled = cacheOn
+                    selected = settings.cacheQuietSec
                 ) { viewModel.updateCacheQuietSec(it) }
+                })
                 Hint("These five apply at once, no reload. Faster growth (small step, short pace, low headroom) follows free RAM closely but moves memory more often; slower growth is calmer. A shrink takes back at least the amount above, more if free RAM is further under the reserve. The pause keeps the cache from growing right back into the pressure. The sampling pace is 2 s, so nothing reacts faster than that.")
             }
             ChoiceSetting(
                 "Cold experts the system may drop",
                 Choices.DISCARD.map { it to if (it == 0) "off" else "coldest $it%" },
-                selected = settings.cacheDiscardPct, enabled = cacheOn
+                selected = settings.cacheDiscardPct
             ) { viewModel.updateCacheDiscardPct(it) }
             Hint("This share of the cache, the experts unused the longest, is offered to Android (MADV_FREE). The app does not decide when: the kernel takes offered pages when free RAM falls under its own thresholds, before it compresses anything into zram or closes an app, and for free. A dropped expert is read from flash again when needed. The rest is ordinary memory: Android can only move it into zram. The cache shrinks with what the kernel takes and grows back once it stops, but never under the share that is not offered. With Auto the share counts on the minimum; what Auto grew by is always offered. Off = ordinary memory.")
             ChoiceSetting(
                 "Dense weights",
                 DenseWeights.values().map { it to denseLabel(it) },
-                settings.denseWeights, enabled = stream
+                settings.denseWeights
             ) { viewModel.updateDenseWeights(it) }
             Hint(denseBlurb(settings.denseWeights))
             SwitchRow(
                 "Stream row-gathered tables",
                 "A dense table the model only reads a few ROWS from per token (the token embedding) does not need to be in RAM: only the rows are read, from flash. Lossless - the output is identical. On a model where no table qualifies this does nothing. Not used while NPU prefill is on for the model (the two do not combine): a model's card can switch its NPU off.",
-                settings.rowStream, enabled = stream
+                settings.rowStream
             ) { viewModel.updateRowStream(it) }
             ChoiceSetting(
                 "Row-stream resident window",
                 listOf(16 to "16 MiB", 32 to "32 MiB", 64 to "64 MiB", 128 to "128 MiB", 256 to "256 MiB"),
                 settings.rowStreamMb,
-                enabled = stream && settings.rowStream
             ) { viewModel.updateRowStreamMb(it) }
             Hint("RAM window used to keep recently accessed rows. Larger windows reduce repeated reads but leave less RAM for experts and the OS.")
             SwitchRow(
                 "Release the model mapping",
                 "Once every weight has been copied into the app's own memory, the model file does not need to stay mapped. Lossless - the output is identical. Needs Dense weights on Anon or Pinned. Leave it off for a model with a lazily read n-gram table (Qwen3.8 Flash Next): that table is read through the mapping.",
                 settings.releaseMmap,
-                enabled = stream && (settings.denseWeights == DenseWeights.ANONYMOUS || settings.denseWeights == DenseWeights.PINNED)
             ) { viewModel.updateReleaseMmap(it) }
             Divider()
             } // expert cache & RAM group
@@ -575,27 +580,28 @@ private fun SettingsContent(
             PerformanceGroup("MoE streaming & I/O", "Flash reads, I/O lanes and overlap") {
             Hint("Engine settings are fixed when a model opens. After changing them, press Reload. MoE expert streaming is selected automatically for supported MoE models; dense models use the standard load path.")
             Spacer(Modifier.height(12.dp))
-            ChoiceSetting("Parallel I/O lanes", Choices.IO.map { it to it.toString() }, settings.ioThreads, enabled = stream) {
+            ChoiceSetting("Parallel I/O lanes", Choices.IO.map { it to it.toString() }, settings.ioThreads) {
                 viewModel.updateIoThreads(it)
             }
             Hint("Expert reads in flight at once. Helps only until the flash saturates. Speed tip: Auto settings tests every value from 1 to 8 on your device and picks the fastest.")
             SwitchRow(
                 "Direct I/O (O_DIRECT)",
                 "Bypass the page cache, so the system keeps no second copy of what the cache already holds. Falls back where unsupported.",
-                settings.oDirect, enabled = stream
+                settings.oDirect
             ) { viewModel.updateODirect(it) }
             SwitchRow(
                 "I/O and compute overlap",
                 "Enabled by default. Issue expert reads asynchronously while the CPU computes the current layer, hiding flash latency. It only runs for streamed MoE models in an APK built with the expert-ready hook." +
                     if (readyInfo != null && !readyInfo.overlapActive && settings.overlap && stream) " The loaded model reports overlap is not active." else "",
-                settings.overlap, enabled = stream
+                settings.overlap
             ) { viewModel.updateOverlap(it) }
             SwitchRow(
                 "Start reads in two waves (experimental)",
                 "Publishes the first projection's expert reads before queuing the remaining projections, allowing I/O lanes to start earlier. Experimental; requires expert streaming, cache, and overlap. Leave off if it is slower on your device.",
                 settings.ioTwoWave,
-                enabled = stream && cacheOn && settings.overlap
             ) { viewModel.updateIoTwoWave(it) }
+            if (settings.ioTwoWave && (!cacheOn || !settings.overlap)) Text(t("Not used: two waves need the expert cache and overlap."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+
             Divider()
             } // streaming group
             Spacer(Modifier.height(10.dp))
@@ -613,7 +619,7 @@ private fun SettingsContent(
                         else -> "$it%"
                     }
                 },
-                settings.dropColdPct, enabled = cacheOn
+                settings.dropColdPct
             ) { viewModel.updateDropColdPct(it) }
             Hint("Skips a routed expert only when it is a cache miss and the router barely wanted it, so quality is spent only where it buys a read. A resident expert always runs and the top one is never dropped. Changes the reply, and not the same way twice: it depends on what the cache held. Speed tip: for a big model that streams a lot from flash this is a strong lever, because reads dominate. Try 50% first, then 75%, and check the answers.")
             val topkNow = readyInfo?.nExpertUsed ?: 0
@@ -638,27 +644,29 @@ private fun SettingsContent(
                     "Temporal prefetch (layers) (experimental)",
                     Choices.PREFETCH.map { it to if (it == 0) "off" else "$it" },
                     settings.prefetchLayers,
-                    enabled = stream && cacheOn && !settings.predictPrefetch && settings.routeAhead == 0
                 ) { viewModel.updatePrefetchLayers(it) }
                 Hint("Bets a layer reuses the previous token's experts and reads them on idle lanes. Needs the cache.")
+                if (settings.prefetchLayers > 0 && !cacheOn) Text(t("Not used: needs the expert cache."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+
                 SwitchRow(
                     "Predictive prefetch (experimental)",
                     "Runs the next layer's own router a layer early and prefetches what it names. More accurate than the bet above, and replaces it. Needs the cache.",
                     settings.predictPrefetch,
-                    enabled = stream && cacheOn && settings.prefetchLayers == 0 && settings.routeAhead == 0
                 ) { viewModel.updatePredictPrefetch(it) }
+                if (settings.predictPrefetch && (settings.prefetchLayers > 0 || !cacheOn)) Text(t("Not used while Temporal prefetch is above 0 (the two do the same job), or without the expert cache."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+
                 if (settings.predictPrefetch) {
                     ChoiceSetting(
                         "Predicted misses to read ahead (experimental)",
                         Choices.PREDICT_SPEC.map { it to if (it == 0) "retention only" else "$it" },
-                        settings.predictSpecMax, enabled = stream && cacheOn
+                        settings.predictSpecMax
                     ) { viewModel.updatePredictSpecMax(it) }
                     Hint("Retention only reads nothing and just protects what the prediction names, which is the safe setting.")
                 }
                 ChoiceSetting(
                     "Prefer cached experts (% of score range) (experimental)",
                     Choices.SUBSTITUTE.map { it to if (it == 0) "off" else "$it%" },
-                    settings.substitutePct, enabled = stream && cacheOn
+                    settings.substitutePct
                 ) { viewModel.updateSubstitutePct(it) }
                 Hint("When two experts score close, picks the one already in RAM. Same number of experts, fewer flash reads, faster decode. Changes the reply; 15% is the measured sweet spot. Speed tip: it raises the cache hit rate without reading fewer experts, so try 10-15% before Drop cold experts or a lower top-k.")
                 if (settings.substitutePct >= 20) {
@@ -671,8 +679,9 @@ private fun SettingsContent(
                     "Route-ahead (layers) (experimental)",
                     Choices.ROUTE_AHEAD.map { it to if (it == 0) "off" else "$it" },
                     settings.routeAhead,
-                    enabled = stream && settings.prefetchLayers == 0 && !settings.predictPrefetch && settings.spec == SpecSource.OFF
                 ) { viewModel.updateRouteAhead(it) }
+                if (settings.routeAhead != 0 && (settings.spec != SpecSource.OFF || settings.prefetchLayers > 0 || settings.predictPrefetch)) Text(t("Not used while Guess ahead (also a model's own mode), Temporal prefetch or Predictive prefetch is on: those win."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+
                 Hint("Commits each layer's routing that many layers early, so its reads start early and can never be wasted. Lossy: some slots route differently. Excludes the prefetchers and Guess ahead.")
             Divider()
             } // speed / quality group
@@ -1156,6 +1165,27 @@ internal fun <T> ChoiceSetting(
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (value, text) ->
                     DropdownMenuItem(text = { Text(t(text)) }, onClick = { open = false; onSelect(value) })
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Settings that belong together, side by side where the screen is wide enough (tablet), one under the other on a
+ * phone: as many columns as fit at about 300 dp each, at most three.
+ */
+@Composable
+internal fun SideBySide(vararg items: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = (maxWidth / 300.dp).toInt().coerceIn(1, 3)
+        Column {
+            if (cols == 1) items.forEach { it() }
+            else items.toList().chunked(cols).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { item -> Box(Modifier.weight(1f)) { item() } }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

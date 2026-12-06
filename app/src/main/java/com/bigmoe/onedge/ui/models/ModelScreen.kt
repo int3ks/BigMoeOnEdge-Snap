@@ -927,8 +927,15 @@ private fun ModelRow(
                     TextButton(onClick = onLoad, enabled = !busy) { Text("Load") }
                 }
                 // The display name (alias) of the model; the file is not renamed.
-                IconButton(onClick = { renameDialog = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Display name")
+                // Tooltip on hover (mouse) or long press: a first test of tooltips in the app.
+                androidx.compose.material3.TooltipBox(
+                    positionProvider = androidx.compose.material3.TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { androidx.compose.material3.PlainTooltip { Text(com.bigmoe.onedge.core.t("Edit the model's alias for the list")) } },
+                    state = androidx.compose.material3.rememberTooltipState()
+                ) {
+                    IconButton(onClick = { renameDialog = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Display name")
+                    }
                 }
             }
             // Guess-ahead settings apply to every model (card above the list); only the drafter file is per model. It can

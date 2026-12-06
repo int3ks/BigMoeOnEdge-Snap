@@ -2,6 +2,10 @@
 
 ## Snap fork
 
+- **Settings lock nothing any more.** Guess ahead could not be switched while Row stream (or Route-ahead) was on, and many engine settings were greyed out while another was off (expert cache, streaming, overlap, the prefetchers). All of them stay usable now; a red note says when one will not be used. Combinations the engine refuses are settled at load (`EngineController.resolveConflicts`): cache-based options need the cache, two waves need overlap, Temporal prefetch wins over Predictive prefetch, Guess ahead and the prefetchers win over Route-ahead. Row stream and Guess ahead run together (the engine never refused that pair).
+- **Auto cache settings side by side on a tablet.** The five Auto growth choices sit in up to three columns where the screen is wide enough, one under the other on a phone (`SideBySide`).
+- **First tooltip:** the Edit button on a model card shows "Edit the model's alias for the list" on mouse hover or a long press (Material3 `TooltipBox`).
+
 - **Model card: Delete… and Copy to archive at the bottom, no trash icon.** The trash icon next to Load only unregistered or refused (a model-folder file was never deleted from the app). Now the expanded card ends with: "Copy to archive" (the model stays in the model folder, e.g. to test the same model on the phone too; was "Move to archive") and "Delete…" (asks first, says whether a copy is in the archive, unloads the model if needed and deletes every shard from the model folder; the model's settings stay). A model used in place from elsewhere has "Remove from list" instead (the file stays). `ModelScreen`, `ModelViewModel.deleteModelFiles/copyModelToArchive`, `ModelArchive.deleteModelFiles`, `moveToArchive(keepSource)`.
 
 - **Notification while a model is loaded.** A foreground service (`core/ModelLoadedService.kt`) shows the loaded model, the app's memory (in RAM, in zram, free) every 5 s and an Unload button, for as long as a model is loading or loaded. As a foreground service the app also keeps a higher priority in the background, so Android ends it (and the model) later. No wake lock: an idle model needs no CPU.

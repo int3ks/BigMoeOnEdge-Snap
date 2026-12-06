@@ -26,6 +26,13 @@
     "Run details copied": "Lauf-Details kopiert",
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
-    "Unload": "Entladen"
+    "Unload": "Entladen",
+    "Edit the model's alias for the list": "Model-Alias für die Liste bearbeiten",
+    "The loaded model runs without expert streaming: these settings are used from the next streamed load.": "Das geladene Modell läuft ohne Experten-Streaming: diese Einstellungen gelten ab dem nächsten gestreamten Laden.",
+    "The expert cache is off: Auto growth, the cold share and the cache-based options below are not used.": "Der Experten-Cache ist aus: Auto-Wachstum, der kalte Anteil und die Cache-Optionen weiter unten werden nicht benutzt.",
+    "Not used: two waves need the expert cache and overlap.": "Wird nicht benutzt: zwei Wellen brauchen den Experten-Cache und Overlap.",
+    "Not used: needs the expert cache.": "Wird nicht benutzt: braucht den Experten-Cache.",
+    "Not used while Temporal prefetch is above 0 (the two do the same job), or without the expert cache.": "Wird nicht benutzt, solange Temporal prefetch über 0 steht (beide machen dasselbe), oder ohne Experten-Cache.",
+    "Not used while Guess ahead (also a model's own mode), Temporal prefetch or Predictive prefetch is on: those win.": "Wird nicht benutzt, solange Guess ahead (auch der eigene Modus eines Modells), Temporal prefetch oder Predictive prefetch an ist: die haben Vorrang."
   }
 }

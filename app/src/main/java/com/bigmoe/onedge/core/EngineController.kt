@@ -286,8 +286,8 @@ class EngineController(
             val kind = GgufInspector.inspect(file).kind
             // A guess-ahead mode chosen on the model's card wins over the global one. The drafter is passed by the
             // callers whenever one is attached and used only when the mode that applies is MTP.
-            // Route-ahead and row streaming cannot run with speculation (the engine refuses the pair), and the Guess ahead
-            // card is locked to Off then; a model's own MTP / n-gram yields to them the same way instead of failing the load.
+            // Settings are never locked against each other; combinations the engine refuses are resolved below
+            // (resolveConflicts): Guess ahead wins over Route-ahead.
             // The model's own NPU switch and expert cache (its card) win over the global settings. The NPU is only
             // forced on where this build and device have it.
             val memoryOptions = if (useModelSpec) runCatching { memoryOptionsProvider(modelPath) }.getOrDefault(ModelMemoryOptions())
@@ -297,11 +297,7 @@ class EngineController(
                 true -> capabilities.npuPrefill
                 false -> false
             }
-            // Row streaming sits out with the NPU on (below), so it only blocks guess ahead when it really runs:
-            // deciding this on the setting alone dropped a card's MTP for the global mode with the NPU on.
-            val specBlocked = requestedConfig.routeAhead != 0 || (requestedConfig.rowStream && !npuOn)
-            val modelSpec = if (useModelSpec) runCatching { specProvider(modelPath) }.getOrNull()
-                ?.let { if (specBlocked && it != SpecSource.OFF) null else it } else null
+            val modelSpec = if (useModelSpec) runCatching { specProvider(modelPath) }.getOrNull() else null
             val requestedGlobal = if (modelSpec != null) requestedConfig.copy(spec = modelSpec) else requestedConfig
             var requested = requestedGlobal.copy(
                 npuPrefill = npuOn,
@@ -314,6 +310,7 @@ class EngineController(
             // Row streaming does not combine with an NPU prefill (the engine refuses the pair): with the NPU on for this
             // model the setting simply sits out.
             if (requested.npuPrefill && requested.rowStream) requested = requested.copy(rowStream = false)
+            requested = resolveConflicts(requested)
             val wantsSeparateDraft = requested.spec == SpecSource.MTP && !draftPath.isNullOrBlank()
             // A separate MTP sidecar must not disable streaming for the target MoE model. Keep the
             // normal auto policy: MoE target experts stream from storage; the independent sidecar
@@ -468,6 +465,21 @@ class EngineController(
             ModelKind.DENSE -> config.copy(mmapBaseline = true)
             ModelKind.UNKNOWN -> config
         }
+    }
+
+    /**
+     * The settings page locks nothing (it only notes when a setting will not be used), so a load can ask for options
+     * the engine refuses together (config.cpp). They are settled here, the more specific option winning:
+     * cache-based options need the expert cache; two waves need overlap; Temporal prefetch wins over Predictive
+     * prefetch (they do the same job); Guess ahead and both prefetchers win over Route-ahead.
+     */
+    private fun resolveConflicts(c0: LoadConfig): LoadConfig {
+        var c = c0
+        if (c.cacheMb == 0) c = c.copy(predictPrefetch = false, ioTwoWave = false, dropColdPct = 0, substitutePct = 0)
+        if (!c.overlap) c = c.copy(ioTwoWave = false)
+        if (c.predictPrefetch && c.prefetchLayers > 0) c = c.copy(predictPrefetch = false)
+        if (c.routeAhead != 0 && (c.spec != SpecSource.OFF || c.predictPrefetch || c.prefetchLayers > 0)) c = c.copy(routeAhead = 0)
+        return c
     }
 
     suspend fun unload() = withContext(ioDispatcher) {

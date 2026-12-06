@@ -15,17 +15,16 @@ private val NGRAM_MAX = listOf(3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
  */
 @Composable
 internal fun GuessAheadSettings(settings: EngineSettings, viewModel: SettingsViewModel) {
-    // Speculation cannot run together with these two streaming modes (the engine refuses the combination).
-    val blocked = settings.routeAhead != 0 || settings.rowStream
+    // Never locked: with Route-ahead set as well, EngineController drops Route-ahead (Guess ahead wins).
     Section("Guess ahead")
     Hint("Each model chooses its mode on its card (Models page). These settings apply to all models.")
     ChoiceSetting(
         "Default mode (models set to \"Default\")",
         listOf(SpecSource.OFF, SpecSource.MTP, SpecSource.NGRAM).map { it to guessLabel(it) },
         settings.spec,
-        enabled = !blocked
     ) { viewModel.updateSpec(it) }
-    if (blocked) Hint("Guess ahead is off while Route-ahead or row streaming is on (Experimental below).")
+    if (settings.routeAhead != 0 && settings.spec != SpecSource.OFF)
+        Hint("Route-ahead (Experimental below) is set too: Guess ahead wins, Route-ahead is not used.")
     ChoiceSetting("Tokens drafted per pass", DRAFT_MAX.map { it to it.toString() }, settings.draftMax) {
         viewModel.updateDraftMax(it)
     }
