@@ -406,9 +406,7 @@ fun ModelScreen(
                     onEject = { path ->
                         // A model read in place from this drive keeps files open on it: unload first.
                         if (engineModelPath(engine)?.startsWith(path.trimEnd('/') + "/") == true) viewModel.unload()
-                        runCatching {
-                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
+                        openVolumeSettings(context, path)
                     },
                     onRefresh = viewModel::refresh,
                     onFetch = viewModel::fetchFromArchive,
@@ -1144,3 +1142,28 @@ private fun isSharedAbsolutePath(rawPath: String): Boolean {
     return path.startsWith("/storage/") || path == "/sdcard" || path.startsWith("/sdcard/")
 }
 
+
+
+/**
+ * Opens Android's own page for the USB drive [path] lies on, the one with Unmount / Eject ("Deaktivieren" on Samsung),
+ * as file managers do: the hidden DocumentsContract action DOCUMENT_ROOT_SETTINGS on the drive's root in the external
+ * storage provider (root id = the volume's UUID, the folder name under /storage). Where that page is not offered,
+ * the general storage settings open instead.
+ */
+private fun openVolumeSettings(context: android.content.Context, path: String) {
+    val uuid = path.removePrefix("/storage/").substringBefore('/')
+    val tries = listOf(
+        android.content.Intent(
+            "android.provider.action.DOCUMENT_ROOT_SETTINGS",
+            android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents", uuid)
+        ),
+        android.content.Intent(android.provider.Settings.ACTION_MEMORY_CARD_SETTINGS),
+        android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+    )
+    for (intent in tries) {
+        val opened = runCatching {
+            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (opened) return
+    }
+}
