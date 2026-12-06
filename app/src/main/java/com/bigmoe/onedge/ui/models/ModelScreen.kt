@@ -515,13 +515,8 @@ fun ModelScreen(
                                 }
                             }
                             com.bigmoe.onedge.ui.common.Tip("Delete the model file from this device (asks first)") {
-                                // A strong red (the theme's error colour is a pale pink in dark mode); one line, the dialog asks anyway.
-                                val red = androidx.compose.ui.graphics.Color(0xFFE53935)
-                                OutlinedButton(
-                                    onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null,
-                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = red),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, red)
-                                ) {
+                                // Same look as the other buttons; the confirmation dialog has the red button.
+                                OutlinedButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
                                     Text("Delete", maxLines = 1, softWrap = false)
                                 }
                             }
