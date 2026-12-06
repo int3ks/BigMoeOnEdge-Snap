@@ -44,7 +44,9 @@ internal fun MmprojRow(
                 )
             }
             Box {
-                OutlinedButton(onClick = { menu = true }) { Text(if (attached == null) "Add" else "Change") }
+                com.bigmoe.onedge.ui.common.Tip("Attach a vision projector (mmproj) so the model can read images") {
+                    OutlinedButton(onClick = { menu = true }) { Text(if (attached == null) "Attach" else "Change") }
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Choose mmproj GGUF file…") }, onClick = { menu = false; onPick() })
                     projectors.forEach { p ->

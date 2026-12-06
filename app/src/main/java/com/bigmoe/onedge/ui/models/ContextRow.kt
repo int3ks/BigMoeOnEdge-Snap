@@ -20,8 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.core.t
 import com.bigmoe.onedge.ui.common.Tip
 
-/** Context sizes offered on a model's card, besides "Default" (Settings → Context). */
-private val CONTEXT_CHOICES = listOf(4096, 8192, 16384, 32768, 65536, 131072, 262144)
+/** Context sizes offered on a model's card, besides "Global" (Settings → Context): 4k steps up to 32k, then 8k steps
+ *  (a context that fits at 32k does not mean 64k fits, but 40k may). */
+private val CONTEXT_CHOICES = (4096..32768 step 4096).toList() + (40960..262144 step 8192).toList()
 
 /**
  * The model's own context size (tokens), used whenever it loads; null = the global "Context (tokens)" setting.

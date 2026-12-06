@@ -987,7 +987,9 @@ private fun ModelRow(
                     { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft) },
                     { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
                     { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
-                    spacing = 6.dp
+                    spacing = 6.dp,
+                    // Short rows (a name and a button): three fit on a phone held sideways.
+                    minColumn = 200.dp
                 )
                 androidx.compose.material3.HorizontalDivider()
                 memory { KvCacheRow(kvType, loadedKvType, onKvType) }

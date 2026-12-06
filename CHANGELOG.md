@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Model card, follow-up.** MTP drafter, Vision projector and LoRA fit in one row on a phone held sideways (narrower columns for these short rows); their buttons all say Attach (Vision and LoRA said Add) and have tooltips. Context per model in 4k steps up to 32k, then 8k steps (a context that fits at 32k does not mean 64k does, 40k may).
+
 - **Model card: tablet layout, buttons in the header, context per model.** Load / Unload, Copy to archive, Delete… and Remove from list moved from the bottom of the open card into its header, so they work on a closed card too (the header showed only "Loaded" before; Unload needed the open card). On a tablet they sit in the title row, on a phone in a row under it; each has a tooltip. Where there is room the options stand side by side: Decoding | Guess ahead | Context, MTP drafter | Vision projector | LoRA, KV cache | NPU, Expert cache | Droppable share. New: **Context** per model (Global or 4096 … 262144 tokens), used at its next load like the other card options (Reload hint included); attachments are cut to the context the model was loaded with. `ui/models/ModelScreen.kt`, `ContextRow.kt`, `MemorySection.kt`, `core/ModelManager.kt`, `core/EngineController.kt`, `ui/settings/SettingsScreen.kt` (SideBySide: never more columns than items).
 
 - **Generation notification: Stop button.** While an answer runs, its notification now has a Stop button that ends it like the Stop button in the chat (also when the app is in the background). `core/GenerationForegroundService.kt`.

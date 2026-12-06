@@ -68,7 +68,9 @@ internal fun LoraRow(
                 }
             }
             Box {
-                OutlinedButton(onClick = { menu = true }) { Text(if (attached == null) "Add" else "Change") }
+                com.bigmoe.onedge.ui.common.Tip("Attach a LoRA adapter to this model") {
+                    OutlinedButton(onClick = { menu = true }) { Text(if (attached == null) "Attach" else "Change") }
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Choose LoRA GGUF file…") }, onClick = { menu = false; onPick() })
                     loras.forEach { l ->

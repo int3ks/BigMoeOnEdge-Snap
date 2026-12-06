@@ -66,7 +66,9 @@ internal fun DrafterRow(
             )
         }
         Box {
-            OutlinedButton(onClick = { menu = true }) { Text(if (attachedName == null) "Attach" else "Change") }
+            com.bigmoe.onedge.ui.common.Tip("Attach an MTP drafter; used when Guess ahead is MTP") {
+                OutlinedButton(onClick = { menu = true }) { Text(if (attachedName == null) "Attach" else "Change") }
+            }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Choose MTP GGUF file…") }, onClick = { menu = false; onPickDraft() })
                 drafts.forEach { d ->
