@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Hugging Face page: compact layout.** The search card no longer folds (it is all the page has); the token button sits next to the title. Groups stand side by side where they fit and wrap on a phone: Quants | Format guide, Params | Connections, Search + status | Sort. The quant button has its text on the left; its drop-down is wide enough for the hint on one line, and "q4_k_p q5_k_p" (spaces, commas or semicolons) adds two quants. Tooltips on the new and moved controls.
+
 - **Hugging Face search: alternating rows.** Repositories, the files of an open repository (a shade darker) and running downloads alternate light / dark, so a button on the far right is seen to belong to its row; their buttons (Open, Download, Pause, Resume, Cancel) have tooltips.
 
 - **Model card: its own settings in the second line.** After size and place the card lists, comma-separated, what it sets differently from the global settings: decoding preset, guess ahead (+ drafter), context, Vision, LoRA, KV type, NPU, expert cache, droppable share. Shown on the closed and the open card; replaces the old line that only the closed card had.

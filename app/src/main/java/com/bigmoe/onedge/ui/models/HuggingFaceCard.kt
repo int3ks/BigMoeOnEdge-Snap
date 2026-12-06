@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -315,6 +316,7 @@ object HfDownloads {
  * Hugging Face search on the Models page: search GGUF repos by name, optionally only those that hold a
  * file of one format (Q4_0, Q4_K_M, ...), and download a file to the Download folder.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -> Unit = {}) {
     val context = LocalContext.current
@@ -415,10 +417,16 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
 
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            // Not collapsible: the search is all this page has. The token sits next to the title.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Hugging Face search", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(if (open) "▲" else "▼")
+                com.bigmoe.onedge.ui.common.Tip("Access token for gated or private repositories") {
+                    TextButton(onClick = { tokenOpen = !tokenOpen }) {
+                        Text(if (HfAuth.token.isBlank()) "Token for gated models…" else "Token: set (gated models)")
+                    }
+                }
             }
+            if (tokenOpen) TokenEditor(tokenText, { tokenText = it }, { HfAuth.save(context, tokenText); tokenOpen = false }, { tokenText = ""; HfAuth.save(context, "") })
             own.forEachIndexed { i, d ->
                 val frac = if (d.total > 0) (d.done.toFloat() / d.total).coerceIn(0f, 1f) else 0f
                 Column(Modifier.fillMaxWidth().then(stripe(i))) {
@@ -466,7 +474,6 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 }
             }
-            if (!open) return@Column
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("Model (e.g. Qwen3.6 35B)") },
@@ -474,46 +481,14 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 keyboardActions = KeyboardActions(onSearch = { search() }),
                 modifier = Modifier.fillMaxWidth()
             )
-            QuantPicker(formats) { formats = it }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Sort:", style = MaterialTheme.typography.bodySmall)
-                listOf("downloads" to "Downloads", "createdAt" to "Newest", "size" to "Size (smallest)").forEach { (k, l) ->
-                    FilterChip(selected = sortBy == k, onClick = { sortBy = k }, label = { Text(l) })
+            // Groups side by side where they fit (tablet), wrapped onto further lines on a phone.
+            val flowGap = Arrangement.spacedBy(12.dp)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = flowGap, verticalArrangement = Arrangement.Center) {
+                QuantPicker(formats) { formats = it }
+                com.bigmoe.onedge.ui.common.Tip("How fast and how good the formats are on a tablet") {
+                    TextButton(onClick = { legend = !legend }) { Text(if (legend) "Hide format guide" else "Format guide (speed on a tablet)") }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Params", style = MaterialTheme.typography.bodySmall)
-                ParamPicker("from", minB, listOf(0, 1, 2, 4, 8, 12, 20, 24, 30, 35, 60, 80, 100, 120, 200)) { minB = it }
-                ParamPicker("to", maxB, listOf(4, 8, 12, 16, 24, 32, 40, 60, 80, 100, 130, 200, 250, 400, 0)) { maxB = it }
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Connections per file:", style = MaterialTheme.typography.bodySmall)
-                listOf(1, 3, 5, 8, 12).forEach { n ->
-                    FilterChip(selected = conns == n, onClick = { conns = n; prefs.edit().putInt("connections", n).apply() }, label = { Text("$n") })
-                }
-            }
-            TextButton(onClick = { tokenOpen = !tokenOpen }) {
-                Text(if (HfAuth.token.isBlank()) "Token for gated models…" else "Token: set (gated models)")
-            }
-            if (tokenOpen) {
-                Text(
-                    "Gated or private repos (you accepted their terms on huggingface.co) need your Hugging Face access token: huggingface.co → Settings → Access Tokens, type Read. It is kept on this device and, with OneDrive sync on, in your own OneDrive (so your other devices get it); never in the settings export. An empty token never replaces a set one: Remove clears it here only, and with sync on the synced token comes back.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                androidx.compose.material3.OutlinedTextField(
-                    value = tokenText,
-                    onValueChange = { tokenText = it },
-                    singleLine = true,
-                    label = { Text("Hugging Face token (hf_…)") },
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.Button(onClick = { HfAuth.save(context, tokenText); tokenOpen = false }) { Text("Save") }
-                    androidx.compose.material3.OutlinedButton(onClick = { tokenText = ""; HfAuth.save(context, "") }) { Text("Remove") }
-                }
-            }
-            TextButton(onClick = { legend = !legend }) { Text(if (legend) "Hide format guide" else "Format guide (speed on a tablet)") }
             if (legend) {
                 Text("Rough estimates for this app (CPU decode, NPU prefill), not measured on your device. Decode here is mostly compute-bound: fewer bits help mainly when the model would not fit or the cache is small.", style = MaterialTheme.typography.bodySmall)
                 HF_LEGEND.forEach { (f, d) ->
@@ -523,9 +498,32 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { search() }, enabled = !busy && query.isNotBlank()) { Text("Search") }
-                Text(status, style = MaterialTheme.typography.bodySmall)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = flowGap) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Params", style = MaterialTheme.typography.bodySmall)
+                    ParamPicker("from", minB, listOf(0, 1, 2, 4, 8, 12, 20, 24, 30, 35, 60, 80, 100, 120, 200)) { minB = it }
+                    ParamPicker("to", maxB, listOf(4, 8, 12, 16, 24, 32, 40, 60, 80, 100, 130, 200, 250, 400, 0)) { maxB = it }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Connections per file:", style = MaterialTheme.typography.bodySmall)
+                    listOf(1, 3, 5, 8, 12).forEach { n ->
+                        FilterChip(selected = conns == n, onClick = { conns = n; prefs.edit().putInt("connections", n).apply() }, label = { Text("$n") })
+                    }
+                }
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = flowGap) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.bigmoe.onedge.ui.common.Tip("Search Hugging Face for GGUF repositories") {
+                        OutlinedButton(onClick = { search() }, enabled = !busy && query.isNotBlank()) { Text("Search") }
+                    }
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sort:", style = MaterialTheme.typography.bodySmall)
+                    listOf("downloads" to "Downloads", "createdAt" to "Newest", "size" to "Size (smallest)").forEach { (k, l) ->
+                        FilterChip(selected = sortBy == k, onClick = { sortBy = k }, label = { Text(l) })
+                    }
+                }
             }
             Text(
                 "Several formats can be chosen; then only repos holding a file of one of them are listed (each repo's file list is read, so it takes a few seconds). Downloads go straight into $modelsDir with several connections per file and resume after a network drop or an app restart. Fewer connections if Hugging Face answers 429.",
@@ -603,28 +601,62 @@ fun HuggingFaceScreen(modelsDir: String, onMoved: () -> Unit) {
 }
 
 
+/** The access token for gated / private repositories: explanation, field, Save and Remove. */
+@Composable
+private fun TokenEditor(text: String, onText: (String) -> Unit, onSave: () -> Unit, onRemove: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Gated or private repos (you accepted their terms on huggingface.co) need your Hugging Face access token: huggingface.co → Settings → Access Tokens, type Read. It is kept on this device and, with OneDrive sync on, in your own OneDrive (so your other devices get it); never in the settings export. An empty token never replaces a set one: Remove clears it here only, and with sync on the synced token comes back.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = text, onValueChange = onText, singleLine = true,
+            label = { Text("Hugging Face token (hf_…)") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(onClick = onSave) { Text("Save") }
+            OutlinedButton(onClick = onRemove) { Text("Remove") }
+        }
+    }
+}
+
 /** Quants as a drop-down with check boxes (several at once, none = any) and a field for a quant not in the list. */
 @Composable
 private fun QuantPicker(formats: Set<String>, onChange: (Set<String>) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf("") }
+    // Several quants at once: "q4_k_p q5_k_p" (spaces, commas or semicolons between them) become two entries.
+    fun addCustom() {
+        val add = custom.split(Regex("[\\s,;]+")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (add.isNotEmpty()) { onChange(formats + add); custom = "" }
+    }
     Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Quants: " + if (formats.isEmpty()) "any" else formats.sorted().joinToString(", "), maxLines = 1)
-            Text(" ▼")
+        com.bigmoe.onedge.ui.common.Tip("Only repositories with a file in one of these formats; none = any") {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 280.dp, max = 560.dp)) {
+                // Text on the left, the arrow on the right.
+                Text(
+                    "Quants: " + if (formats.isEmpty()) "any" else formats.sorted().joinToString(", "),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Text("▼")
+            }
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = custom, onValueChange = { custom = it }, singleLine = true,
-                    label = { Text("Other quant (e.g. Mix-33G)") },
+                    label = { Text("Other quants (e.g. Mix-33G Q4_K_P)") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = {
-                        if (custom.isNotBlank()) { onChange(formats + custom.trim()); custom = "" }
-                    }),
-                    modifier = Modifier.width(220.dp)
+                    keyboardActions = KeyboardActions(onDone = { addCustom() }),
+                    // Wide enough for the hint on one line.
+                    modifier = Modifier.width(340.dp)
                 )
-                TextButton(onClick = { if (custom.isNotBlank()) { onChange(formats + custom.trim()); custom = "" } }) { Text("Add") }
+                com.bigmoe.onedge.ui.common.Tip("Add the typed quants; several separated by spaces") {
+                    TextButton(onClick = { addCustom() }) { Text("Add") }
+                }
             }
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("any") },
