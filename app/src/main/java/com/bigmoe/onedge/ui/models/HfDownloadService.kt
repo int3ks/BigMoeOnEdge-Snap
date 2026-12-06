@@ -157,7 +157,7 @@ class HfDownloadService : Service() {
                         runningJobs.entries.removeIf { !it.value.isActive }
                         val eligible = HfDl.dir(this@HfDownloadService).listFiles { f -> f.name.endsWith(".json") }
                             ?.sortedBy { it.name }
-                            ?.filter { it.name.removeSuffix(".json") !in runningJobs && !HfDl.isPaused(it) }
+                            ?.filter { !runningJobs.containsKey(it.name.removeSuffix(".json")) && !HfDl.isPaused(it) }
                             ?: emptyList()
                         if (runningJobs.isEmpty() && eligible.isEmpty()) break
                         for (f in eligible.take(HfDl.MAX_PARALLEL - runningJobs.size)) {
