@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **app_help is sparing with the context.** It returned the 4 best passages of up to 1800 characters each (about 2,400 characters per call, often several calls per answer). Now at most 3, only those scoring at least half as well as the best, each cut to the 600-character window around the query's words (about 1,000 characters per call). `tools/HelpTool.kt`.
+
 - **Continue replaces a half answer.** When the stop cut off an answer, Continue removes that half answer (its reasoning still goes into the note) and the model writes the answer anew, instead of the chat showing the beginning twice. Tool calls and results stay. `ChatRepository.removeMessages`.
 
 - **Dense weights default by RAM.** With no choice of its own a device under 16 GB of RAM (reported total under 14 GiB) now uses Mmap, from 16 GB on Anon stays: as Anon the dense weights went to swap while the app was in the background, which on the S25 Ultra (RAM Plus: swap on flash) made decode crawl (0.1 t/s) afterwards; as Mmap Android drops them and they are read from the model file again. A choice made in Settings stays. `EngineSettingsDataStore.deviceDenseDefault`.

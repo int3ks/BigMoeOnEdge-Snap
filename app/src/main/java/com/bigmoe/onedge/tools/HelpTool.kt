@@ -95,15 +95,48 @@ class AppHelpTool(private val index: HelpIndex) : Tool {
 
     override suspend fun execute(arguments: JSONObject): String {
         val query = arguments.requireString("query")
-        val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { index.search(query) }
-        if (hits.isEmpty()) return "No match for \"$query\". The documentation is English: try other English keywords."
+        // Sparing with the context (a chat about the app calls this many times): at most 3 passages, only those
+        // scoring at least half as well as the best, each cut to the window around the query's words.
+        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { index.search(query, limit = MAX_HITS) }
+        if (found.isEmpty()) return "No match for \"$query\". The documentation is English: try other English keywords."
+        val best = found.first().score
+        val hits = found.filter { it.score >= best * MIN_SCORE_SHARE }
+        val terms = HelpIndex.tokenize(query).toSet()
         val sb = StringBuilder()
         for (h in hits) {
-            sb.append("[").append(h.source).append(" - ").append(h.heading).append("]\n").append(h.text.take(1800)).append("\n\n")
+            sb.append("[").append(h.source).append(" - ").append(h.heading).append("]\n").append(excerpt(h.text, terms)).append("\n\n")
         }
         sb.append("Sources are English. Answer in the user's language, from these passages only; if they do not answer the question, say so or search again with other keywords.")
         return sb.toString()
     }
+}
+
+private const val MAX_HITS = 3
+private const val MIN_SCORE_SHARE = 0.5
+private const val EXCERPT_CHARS = 600
+
+/**
+ * [text] as it is when short, else the [EXCERPT_CHARS] window (cut at words) that holds the most of the query's
+ * [terms], with "…" where it was cut.
+ */
+internal fun excerpt(text: String, terms: Set<String>): String {
+    if (text.length <= EXCERPT_CHARS) return text
+    val words = Regex("\\S+").findAll(text).toList()
+    var bestStart = 0
+    var bestHits = -1
+    for (i in words.indices) {
+        val from = words[i].range.first
+        var hits = 0
+        var j = i
+        while (j < words.size && words[j].range.last - from < EXCERPT_CHARS) {
+            if (HelpIndex.tokenize(words[j].value).any { w -> terms.any { w.startsWith(it) } }) hits++
+            j++
+        }
+        if (hits > bestHits) { bestHits = hits; bestStart = from }
+    }
+    var end = (bestStart + EXCERPT_CHARS).coerceAtMost(text.length)
+    if (end < text.length) end = text.lastIndexOf(' ', end).takeIf { it > bestStart } ?: end
+    return (if (bestStart > 0) "…" else "") + text.substring(bestStart, end).trim() + (if (end < text.length) " …" else "")
 }
 
 val HELP_TOOL_NAMES = setOf("app_help")
