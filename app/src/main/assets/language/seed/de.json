@@ -27,6 +27,8 @@
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
     "Unload": "Entladen",
+    "Prompt reading (prefill) on the NPU": "Prompt-Einlesen (Prefill) auf der NPU",
+    "NPU prefill for this model; Default follows Settings": "NPU-Prefill für dieses Modell; Default folgt den Einstellungen",
     "Attach a vision projector (mmproj) so the model can read images": "Vision-Projektor (mmproj) anhängen, damit das Modell Bilder lesen kann",
     "Attach a LoRA adapter to this model": "LoRA-Adapter an dieses Modell anhängen",
     "Attach an MTP drafter; used when Guess ahead is MTP": "MTP-Drafter anhängen; wird benutzt, wenn Guess ahead auf MTP steht",

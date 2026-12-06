@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Model card: tiles.** Every option of the open card sits on its own lighter tile (SideBySide `tiles`), so what belongs together is seen at a glance and two options next to each other no longer read as one ("Q8_0 NPU"). The NPU choice is laid out like the other rows (name and description left, choice right-aligned, tooltip). The header buttons are all outlined (Load had a frame, Copy/Delete did not).
+
 - **Tool calls in the Qwen3-Coder form are read.** Qwen4 (and Qwen3.5/3.6) are trained on `<tool_call><function=name><parameter=key>value</parameter></function></tool_call>`; when the call grammar sits out (the model reasons first) they sometimes write that instead of the app's JSON, which ended in "invalid tool call (no JSON object found)" and a retry round. `parser/ToolProtocol.kt` now parses it (values as text, a JSON object/array value as such); the live label (`ToolCallWatcher`) names such calls too. Context choices on the model card: 4k steps to 32k, 8k to 64k, 16k to 128k, then 32k.
 
 - **Model card, follow-up.** MTP drafter, Vision projector and LoRA fit in one row on a phone held sideways (narrower columns for these short rows); their buttons all say Attach (Vision and LoRA said Add) and have tooltips. Context per model in 4k steps up to 32k, then 8k steps (a context that fits at 32k does not mean 64k does, 40k may).

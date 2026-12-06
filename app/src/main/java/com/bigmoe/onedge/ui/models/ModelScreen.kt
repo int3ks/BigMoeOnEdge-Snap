@@ -509,20 +509,20 @@ fun ModelScreen(
                             // Copy: the model stays here (e.g. to test the same model on the phone too); delete it later if wanted.
                             if (!isCopy && ui.archiveSources.isNotEmpty()) {
                                 com.bigmoe.onedge.ui.common.Tip("Copy the model file to the archive; it stays here too") {
-                                    TextButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
+                                    OutlinedButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
                                         Text("Copy to archive")
                                     }
                                 }
                             }
                             com.bigmoe.onedge.ui.common.Tip("Delete the model file from this device (asks first)") {
-                                TextButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
+                                OutlinedButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
                                     Text("Delete…", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         } else {
                             // A file used where it lies (archive, other folder): only the list entry goes.
                             com.bigmoe.onedge.ui.common.Tip("Remove it from the list; the file stays where it is") {
-                                TextButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
+                                OutlinedButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
                             }
                         }
                     }
@@ -960,7 +960,7 @@ private fun ModelRow(
                         }
                     }
                 }
-                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
                 // The display name (alias) of the model; the file is not renamed.
                 com.bigmoe.onedge.ui.common.Tip("Edit the model's alias for the list") {
                     IconButton(onClick = { renameDialog = true }) {
@@ -968,7 +968,7 @@ private fun ModelRow(
                     }
                 }
             }
-            if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
+            if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
             // Guess-ahead settings apply to every model (card above the list); only the drafter file is per model. It can
             // always be attached: with Guess ahead off it simply waits until MTP is switched on.
             if (expanded) {
@@ -981,13 +981,13 @@ private fun ModelRow(
                     { DecodingPresetRow(samplingPreset, onSamplingPreset) },
                     { GuessAheadRow(spec, settings.spec, loadedSpec, attachedName != null, onSpec) },
                     { ContextRow(nCtx, settings.contextLength, loadedNCtx, onContext) },
-                    spacing = 6.dp
+                    tiles = true
                 )
                 com.bigmoe.onedge.ui.settings.SideBySide(
                     { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft) },
                     { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
                     { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
-                    spacing = 6.dp,
+                    tiles = true,
                     // Short rows (a name and a button): three fit on a phone held sideways.
                     minColumn = 200.dp
                 )

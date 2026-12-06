@@ -1181,15 +1181,26 @@ internal fun SideBySide(
     vararg items: @Composable () -> Unit,
     spacing: androidx.compose.ui.unit.Dp = 0.dp,
     /** The narrowest a column may get; short rows (a label and a button) can take less than the default. */
-    minColumn: androidx.compose.ui.unit.Dp = 300.dp
+    minColumn: androidx.compose.ui.unit.Dp = 300.dp,
+    /** Each item on its own lighter tile, so what belongs together is seen at a glance. */
+    tiles: Boolean = false
 ) {
+    val tile: @Composable (Modifier, @Composable () -> Unit) -> Unit = { m, item ->
+        if (!tiles) Box(m) { item() }
+        else androidx.compose.material3.Surface(
+            modifier = m,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+        ) { Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { item() } }
+    }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = (maxWidth / minColumn).toInt().coerceIn(1, 3).coerceAtMost(items.size.coerceAtLeast(1))
-        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-            if (cols == 1) items.forEach { it() }
+        Column(verticalArrangement = Arrangement.spacedBy(if (tiles) maxOf(spacing, 8.dp) else spacing)) {
+            if (cols == 1) items.forEach { tile(Modifier.fillMaxWidth(), it) }
             else items.toList().chunked(cols).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { item -> Box(Modifier.weight(1f)) { item() } }
+                // No intrinsic heights here: an item may be a SubcomposeLayout (drop-downs), which cannot report one.
+                Row(horizontalArrangement = Arrangement.spacedBy(if (tiles) 8.dp else 12.dp)) {
+                    row.forEach { item -> tile(Modifier.weight(1f), item) }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }

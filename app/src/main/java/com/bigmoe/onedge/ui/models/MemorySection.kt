@@ -60,18 +60,25 @@ internal fun MemorySection(
         Text("Memory", style = MaterialTheme.typography.labelMedium)
 
         val npuRow: @Composable () -> Unit = {
+            // Laid out like the other rows: name and description left, the choice right-aligned.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("NPU", style = small, modifier = Modifier.width(92.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("NPU", style = MaterialTheme.typography.labelMedium)
+                    Text("Prompt reading (prefill) on the NPU", style = small, color = dim)
+                }
+                com.bigmoe.onedge.ui.common.Tip("NPU prefill for this model; Default follows Settings") { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(
                     selected = options.npu == null, onClick = { onNpu(null) },
                     label = { Text("Default (" + (if (settings.npuPrefill) "on" else "off") + ")") }
                 )
                 FilterChip(selected = options.npu == true, onClick = { onNpu(true) }, label = { Text("On") })
                 FilterChip(selected = options.npu == false, onClick = { onNpu(false) }, label = { Text("Off") })
+                } }
             }
         }
         // Side by side on a tablet: KV cache | NPU, then expert cache | droppable share.
-        if (npuAvailable) com.bigmoe.onedge.ui.settings.SideBySide(leading, npuRow, spacing = 6.dp) else leading()
+        if (npuAvailable) com.bigmoe.onedge.ui.settings.SideBySide(leading, npuRow, tiles = true)
+        else com.bigmoe.onedge.ui.settings.SideBySide(leading, tiles = true)
 
         if (estimate == null || estimate.moe) {
             // The same values as Settings offers, plus "Default" (the global setting).
@@ -93,7 +100,7 @@ internal fun MemorySection(
                     com.bigmoe.onedge.core.SettingChoices.DISCARD_PCT.map { it to pctLabel(it) },
                 selected = options.discardPct ?: -1
             ) { onDiscardPct(it.takeIf { v -> v >= 0 }) } }
-            com.bigmoe.onedge.ui.settings.SideBySide(cacheChoice, discardChoice, spacing = 4.dp)
+            com.bigmoe.onedge.ui.settings.SideBySide(cacheChoice, discardChoice, tiles = true)
         }
         Text("These apply the next time this model loads.", style = MaterialTheme.typography.labelSmall, color = dim)
 
