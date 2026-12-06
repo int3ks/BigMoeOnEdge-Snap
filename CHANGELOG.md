@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Generation notification: Stop button.** While an answer runs, its notification now has a Stop button that ends it like the Stop button in the chat (also when the app is in the background). `core/GenerationForegroundService.kt`.
+
 - **Chat header: no doubled title when unfolded.** A tap on the title showed title and model line again in a panel under the bar, so both stood there twice. Now the bar itself shows nothing while unfolded and the full title (larger) and model line follow right under it in the bar's colour, so the bar just looks taller; a tap folds it again. `ui/chat/ChatScreen.kt`.
 
 - **Tooltips no longer flicker under the mouse.** A shared `ui/common/Tip` wraps a control: the tooltip is not focusable and keeps a 12 dp gap (the focusable popup over the pointer took the hover away, so it went on and off). The string extractor knows `Tip(`.

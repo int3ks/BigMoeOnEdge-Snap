@@ -18,6 +18,10 @@ class GenerationForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            (application as com.bigmoe.onedge.OnEdgeApplication).container.generationManager.stop()
+            return START_NOT_STICKY
+        }
         val id = intent?.getStringExtra(EXTRA_SESSION_ID).orEmpty()
         startForeground(NOTIFICATION_ID, notification("Generating…", id))
         acquireWakeLock()
@@ -65,6 +69,9 @@ class GenerationForegroundService : Service() {
             putExtra(MainActivity.EXTRA_OPEN_SESSION_ID, sessionId)
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        // Stops the answer like the Stop button in the chat; the service ends itself when the generation does.
+        .addAction(0, t("Stop"), PendingIntent.getService(this, 1, Intent(this, GenerationForegroundService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         .build()
 
     /**
@@ -94,6 +101,7 @@ class GenerationForegroundService : Service() {
 
     companion object {
         const val EXTRA_SESSION_ID = "session_id"
+        const val ACTION_STOP = "com.bigmoe.onedge.STOP_GENERATION"
         const val CHANNEL_ID = "generation"
         const val NOTIFICATION_ID = 4107
         private const val WAKE_LOCK_MAX_MS = 6L * 60 * 60 * 1000

@@ -27,6 +27,7 @@
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
     "Unload": "Entladen",
+    "Stop": "Stopp",
     "Edit the model's alias for the list": "Model-Alias für die Liste bearbeiten",
     "The loaded model runs without expert streaming: these settings are used from the next streamed load.": "Das geladene Modell läuft ohne Experten-Streaming: diese Einstellungen gelten ab dem nächsten gestreamten Laden.",
     "The expert cache is off: Auto growth, the cold share and the cache-based options below are not used.": "Der Experten-Cache ist aus: Auto-Wachstum, der kalte Anteil und die Cache-Optionen weiter unten werden nicht benutzt.",
