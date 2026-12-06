@@ -908,11 +908,9 @@ private fun ModelRow(
     // Load / Unload and the file's buttons: in the header, so they work on a closed card too.
     val headerButtons: @Composable () -> Unit = {
         when {
-            isLoaded -> {
-                Text("Loaded", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                com.bigmoe.onedge.ui.common.Tip("Unload the model and free its memory") {
-                    OutlinedButton(onClick = onUnload) { Text("Unload") }
-                }
+            // The button itself says the state: Unload while loaded, Load otherwise.
+            isLoaded -> com.bigmoe.onedge.ui.common.Tip("Unload the model and free its memory") {
+                OutlinedButton(onClick = onUnload) { Text("Unload") }
             }
             engine is EngineState.Loading ->
                 Text("Loading…", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
