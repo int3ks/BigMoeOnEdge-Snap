@@ -156,11 +156,13 @@ fun BigMoeTheme(
         LocalAppColors provides appColorsFrom(palette),
         LocalAppVisualStyle provides visualStyle
     ) {
-        MaterialTheme(
-            colorScheme = colorSchemeFrom(palette),
-            typography = Typography,
-            content = content
-        )
+        val scheme = colorSchemeFrom(palette)
+        MaterialTheme(colorScheme = scheme, typography = Typography) {
+            // The Gradient and Glass styles draw cards, bars and pages with a transparent container; Material then takes
+            // the text colour from LocalContentColor, whose default is black. Start every screen with the palette's text
+            // colour instead, so headings stay readable on dark palettes in those styles.
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onBackground, content = content)
+        }
     }
 }
 
@@ -323,7 +325,11 @@ fun AppCard(
     Card(
         modifier = modifier.then(if (styled) appSurfaceModifier(shape, base) else Modifier),
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = if (styled) Color.Transparent else base),
+        colors = CardDefaults.cardColors(
+            containerColor = if (styled) Color.Transparent else base,
+            // A transparent container has no "on" colour of its own: name it, or the text falls back to black.
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = if (!styled && outline) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         content = content

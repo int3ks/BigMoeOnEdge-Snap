@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Fix: dark headings with the Gradient (and Glass) style.** Those styles draw cards, bars and pages with a transparent container, so Material took the text colour from `LocalContentColor`, whose default is black: on dark palettes (Synthwave and others) headings were nearly unreadable. The theme now starts every screen with the palette's text colour, and `AppCard` names its text colour. `ui/theme/Theme.kt`.
+
 - **Synthwave palette.** HeadSpark's / SamTweak's "Synthwave" (neon pink FF4FD8 on deep violet, cyan as second colour) as a dark palette under Appearance, also in the short picker list. `ui/theme/PaletteSpec.kt`.
 
 - **Models and Hugging Face pages no longer look pale.** Their cards used Material's plain card (a lighter surface with greyish text), so the Hugging Face page looked disabled; they now use the same card as Settings (`AppCard`, outlined, the strong text colour), and headings are semi-bold.
