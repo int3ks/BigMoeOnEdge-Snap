@@ -49,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import androidx.compose.ui.unit.dp
@@ -464,6 +465,7 @@ fun ModelScreen(
                     nCtx = ui.modelMemoryOptions[model.path]?.nCtx,
                     loadedNCtx = loadedInfo?.nCtx,
                     onContext = { viewModel.setContextForModel(model.path, it) },
+                    memoryOptions = ui.modelMemoryOptions[model.path] ?: com.bigmoe.onedge.core.ModelMemoryOptions(),
                     settings = settings,
                     memory = { kv ->
                         androidx.compose.runtime.LaunchedEffect(model.path) { viewModel.ensureEstimate(model.path) }
@@ -888,6 +890,8 @@ private fun ModelRow(
     nCtx: Int?,
     loadedNCtx: Int?,
     onContext: (Int?) -> Unit,
+    /** The card's NPU / expert cache / droppable share (null fields = the global settings). */
+    memoryOptions: com.bigmoe.onedge.core.ModelMemoryOptions = com.bigmoe.onedge.core.ModelMemoryOptions(),
     settings: EngineSettings,
     /** The model's memory choices and overview (NPU, expert cache, estimate) with [kv] (the KV cache row) first;
      *  composed only while the card is open. */
@@ -936,7 +940,32 @@ private fun ModelRow(
                         )
                         Text(model.displayName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
                     }
-                    Text("${ModelManager.formatBytes(model.sizeBytes)} • $place", style = MaterialTheme.typography.labelSmall)
+                    // What this card sets differently from the global settings, in short, after size and place.
+                    val overrides = listOfNotNull(
+                        samplingPreset?.label,
+                        spec?.takeIf { it != settings.spec }?.let {
+                            "Guess ahead " + guessLabel(it) + if (it == com.bigmoe.onedge.core.SpecSource.MTP && attachedName != null) " + drafter" else ""
+                        },
+                        nCtx?.takeIf { it != settings.contextLength }?.let { "ctx $it" },
+                        attachedMmproj?.let { "Vision" },
+                        attachedLora?.let { "LoRA" },
+                        kvType.takeIf { it != ModelManager.DEFAULT_KV_CACHE_TYPE }?.let { "KV ${it.label}" },
+                        memoryOptions.npu?.takeIf { it != settings.npuPrefill }?.let { if (it) "NPU on" else "NPU off" },
+                        memoryOptions.cacheMb?.let { "cache $it MiB" },
+                        memoryOptions.discardPct?.takeIf { it != settings.cacheDiscardPct }?.let { if (it == 0) "droppable off" else "droppable $it%" }
+                    )
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append("${ModelManager.formatBytes(model.sizeBytes)} • $place")
+                            if (overrides.isNotEmpty()) {
+                                append(" • ")
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                                    append(overrides.joinToString(", "))
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall
+                    )
                     // Where exactly: the folder, so two cards of the same model (a copy and the archive file, say) can be told apart.
                     Text(
                         java.io.File(model.path).parent.orEmpty(),
@@ -944,20 +973,6 @@ private fun ModelRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2
                     )
-                    if (!expanded) {
-                        // What is attached, in one line, so the collapsed card still says how the model will load.
-                        val parts = listOfNotNull(
-                            effectiveSpec.takeIf { it != com.bigmoe.onedge.core.SpecSource.OFF }?.let {
-                                guessLabel(it) + if (it == com.bigmoe.onedge.core.SpecSource.MTP && attachedName != null) " + drafter" else ""
-                            },
-                            attachedMmproj?.let { "Vision" },
-                            attachedLora?.let { "LoRA" },
-                            kvType.takeIf { it != ModelManager.DEFAULT_KV_CACHE_TYPE }?.let { "KV ${it.label}" }
-                        )
-                        if (parts.isNotEmpty()) {
-                            Text(parts.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
                 }
                 if (wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
                 // The display name (alias) of the model; the file is not renamed.

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Model card: its own settings in the second line.** After size and place the card lists, comma-separated, what it sets differently from the global settings: decoding preset, guess ahead (+ drafter), context, Vision, LoRA, KV type, NPU, expert cache, droppable share. Shown on the closed and the open card; replaces the old line that only the closed card had.
+
 - **No tool round when the chat has no tools.** A model that writes `<tool_call>` although no tool is switched on in the chat (imitating earlier calls in the history, or out of habit) no longer starts a round that only answers "tool not enabled"; the answer ends there, and "Writing a tool call…" is not shown. `core/AgentController.kt`.
 
 - **Model card: equal tiles, a clear Delete.** Tiles side by side in one row now have the same height (`EqualHeightRow`: composed once to measure, once to place, since drop-downs cannot report intrinsic heights). Delete is one line without the dots and looks like the other buttons (the red button is in its confirmation dialog).
