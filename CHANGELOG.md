@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **No tool round when the chat has no tools.** A model that writes `<tool_call>` although no tool is switched on in the chat (imitating earlier calls in the history, or out of habit) no longer starts a round that only answers "tool not enabled"; the answer ends there, and "Writing a tool call…" is not shown. `core/AgentController.kt`.
+
 - **Model card: equal tiles, a clear Delete.** Tiles side by side in one row now have the same height (`EqualHeightRow`: composed once to measure, once to place, since drop-downs cannot report intrinsic heights). Delete is one line without the dots and looks like the other buttons (the red button is in its confirmation dialog).
 
 - **Model card: tiles.** Every option of the open card sits on its own lighter tile (SideBySide `tiles`), so what belongs together is seen at a glance and two options next to each other no longer read as one ("Q8_0 NPU"). The NPU choice is laid out like the other rows (name and description left, choice right-aligned, tooltip). The header buttons are all outlined (Load had a frame, Copy/Delete did not); the "Loaded" label next to Unload is gone, the button says it.

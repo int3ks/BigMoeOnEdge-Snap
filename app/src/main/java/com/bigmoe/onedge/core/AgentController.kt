@@ -419,7 +419,7 @@ class AgentController(
                         }
                         show(parser.processToken(ev.delta))
                         // The call itself is hidden from the chat; say what is being written instead of "Reading…".
-                        callWatch.update(rawAnswer)?.let { emit(AgentEvent.ToolWriting(it)) }
+                        if (toolsEnabled) callWatch.update(rawAnswer)?.let { emit(AgentEvent.ToolWriting(it)) }
                     }
                     is EngineEvent.Reasoning -> {
                         if (thinkStartedAt == 0L) thinkStartedAt = System.currentTimeMillis()
@@ -490,7 +490,9 @@ class AgentController(
             turns.add(ChatTurn(ChatTurn.ASSISTANT, content))
 
             val payloads = ToolProtocol.extractPayloads(content)
-            if (payloads.isEmpty()) {
+            // No tools in this chat: a <tool_call> the model writes anyway (imitating earlier calls in the history,
+            // or out of habit) is not run; the answer ends there instead of a round of "tool not enabled".
+            if (payloads.isEmpty() || !toolsEnabled) {
                 emit(AgentEvent.Done)
                 return@flow
             }
