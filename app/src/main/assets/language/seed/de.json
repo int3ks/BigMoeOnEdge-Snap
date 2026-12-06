@@ -27,6 +27,8 @@
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
     "Unload": "Entladen",
+    "Continue": "Fortsetzen",
+    "Go on where it stopped, with everything it found so far": "Dort weitermachen, wo es aufgehört hat, mit allem, was es bisher gefunden hat",
     "Vision projector, only while an image is read": "Vision-Projektor, nur während ein Bild gelesen wird",
     "Sum while an image is read": "Summe, während ein Bild gelesen wird",
     "Remove source folder": "Quellordner entfernen",

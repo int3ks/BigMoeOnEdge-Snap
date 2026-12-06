@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Continue a stopped run.** Under a run stopped before its final answer (last message: an answer marked Stopped, or a tool result) a Continue button appears. Tool calls and results are already in the history; what the model lost is its reasoning (never part of the history), so Continue sends a short hidden note (CONTEXT message) with the last ~600 characters of the run's reasoning and asks it to go on from there, instead of starting over like Regenerate. `ui/chat/ChatViewModel.kt` (`continueStopped`), `ui/chat/ChatScreen.kt`.
+
 - **Vision projector only while an image is read.** An attached mmproj (about 0.9 GB for Qwen4-35B's F16) stayed in memory for the whole session; on the 12 GB S25 Ultra with Mix-33G Android then killed the app (LOW_MEMORY in the foreground) as soon as an image was read. The engine now only checks the file at load, loads the projector for a turn that carries images and frees it when that turn ends (on every exit path); a later image turn loads it again (a second or two, the file is usually still cached). The model card's memory estimate shows the projector as "only while an image is read" with the sum for such a turn. `core/src/engine/session.cpp`, `ui/models/MemorySection.kt`.
 
 - **Eject opens the drive's own page.** Eject opened the general storage settings (on Samsung: My Files' storage manager, which cannot unmount). It now opens Android's page for that USB drive with Unmount, as file managers do (DocumentsContract DOCUMENT_ROOT_SETTINGS on the drive's root), and falls back to the storage settings where that page is not offered.

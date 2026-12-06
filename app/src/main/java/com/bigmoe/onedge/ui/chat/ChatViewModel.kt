@@ -1043,6 +1043,62 @@ class ChatViewModel(
      * Regenerate without editing: answers the turn again from the same user message. On an assistant message that is
      * the user message right before it. Same path as Edit & regenerate with the text unchanged.
      */
+    /**
+     * Continue a run that was stopped before its final answer (the last message is an answer marked Stopped or a
+     * tool result): everything gathered stays in the history, so instead of a new run from the start the model gets
+     * a short hidden note with the end of its reasoning so far (reasoning is never part of the history) and is asked
+     * to go on from there. Saved as a CONTEXT message, so it is not shown as the user's message.
+     */
+    fun continueStopped() {
+        val state = _uiState.value
+        val session = state.currentSession ?: return
+        if (state.isGenerating || generationManager.state.value.active) return
+        if (state.engineState !is EngineState.Ready) {
+            _uiState.update { it.copy(notice = NOTICE_NO_MODEL) }
+            return
+        }
+        val settings = state.settings
+        _uiState.update {
+            it.copy(isGenerating = true, isPreparingMessage = true, preparingSessionId = session.id,
+                liveText = "", liveReasoning = "", liveStatus = null, notice = null)
+        }
+        viewModelScope.launch {
+            var started = false
+            try {
+                val stored = repository.getMessages(session.id)
+                val lastUser = stored.indexOfLast { it.role == MessageRole.USER }
+                val thoughts = stored.drop(lastUser + 1)
+                    .filter { it.role == MessageRole.ASSISTANT }
+                    .mapNotNull { it.reasoning?.trim()?.takeIf { r -> r.isNotEmpty() } }
+                    .joinToString("\n")
+                // Short on purpose: a few hundred characters of the end, cut at a word.
+                val tail = if (thoughts.length <= CONTINUE_TAIL_CHARS) thoughts
+                else "…" + thoughts.takeLast(CONTINUE_TAIL_CHARS).substringAfter(' ')
+                val note = buildString {
+                    append("[You were stopped before your final answer.")
+                    if (tail.isNotBlank()) append(" The end of your reasoning so far:\n").append(tail).append("\n")
+                    append(" Continue from there.]")
+                }
+                val history = stored.map { HistoryMessage(it.id, it.role, it.content) }
+                repository.addMessage(session.id, NewMessage(MessageRole.CONTEXT, note))
+                val sink = RunSink(session.id, settings, note.length)
+                started = generationManager.start(
+                    session,
+                    AgentRequest(session.id, history, note, settings, contextUsedHint = session.contextUsed),
+                    sink
+                )
+                if (!started) sink.stop()
+                if (!started) _uiState.update { it.copy(notice = "Another generation is already running.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(notice = "Unexpected error: ${t.message ?: t.javaClass.simpleName}") }
+            } finally {
+                _uiState.update { it.copy(isPreparingMessage = false, isGenerating = started) }
+            }
+        }
+    }
+
     fun regenerate(messageId: String) {
         val messages = _uiState.value.messages
         val index = messages.indexOfFirst { it.id == messageId }
@@ -1367,6 +1423,8 @@ class ChatViewModel(
         /** File extension for saving code of [language] (any alias: js, c#, golang ...); "txt" when unknown. */
         fun extensionFor(language: String): String = ArtifactLanguages.extensionFor(language)
 
+        /** How much of the stopped run's reasoning a Continue passes on (characters, about 150 tokens). */
+        private const val CONTINUE_TAIL_CHARS = 600
         const val NOTICE_NO_MODEL = "No model is loaded. Open the model screen and load a model first."
 
         fun titleFrom(prompt: String): String {

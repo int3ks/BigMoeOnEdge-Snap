@@ -493,6 +493,22 @@ fun ChatScreen(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                         }
+                        // A run stopped before its final answer (last message: an answer marked Stopped, or a tool
+                        // result): Continue goes on with everything gathered instead of starting over like Regenerate.
+                        val lastMsg = uiState.messages.lastOrNull()
+                        val canContinue = !uiState.isGenerating && !showLiveBubble && lastMsg != null &&
+                            uiState.engineState is com.bigmoe.onedge.core.EngineState.Ready &&
+                            (lastMsg.role == MessageRole.TOOL ||
+                                (lastMsg.role == MessageRole.ASSISTANT && lastMsg.note == com.bigmoe.onedge.core.AgentController.NOTE_STOPPED))
+                        if (canContinue) {
+                            item(key = "continue_stopped") {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                    com.bigmoe.onedge.ui.common.Tip("Go on where it stopped, with everything it found so far") {
+                                        androidx.compose.material3.OutlinedButton(onClick = { viewModel.continueStopped() }) { Text("Continue") }
+                                    }
+                                }
+                            }
+                        }
                         if (showLiveBubble) {
                             item(key = "live_bubble") {
                               Column {
