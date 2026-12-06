@@ -126,12 +126,15 @@ object PalettePresets {
         p("coffee", "Coffee", true, "D2A679", "B08968", "1B1310", "2A1E19", "EADBC8", "E6B17E", "7F5539", "3A2A22", "120C09"),
         p("crimson", "Crimson", true, "E63946", "FF6B6B", "160B0D", "231316", "F5E6E7", "F4A261", "A4161A", "2E1A1D", "100708"),
         p("cyberpunk", "Cyberpunk", true, "FCEE0A", "00F0FF", "0D0221", "1A0B33", "F4F1FF", "FF2A6D", "6B2FBF", "2A1250", "08011A"),
-        p("aurora", "Aurora", true, "4ADE80", "22D3EE", "0B1416", "12222A", "E6F4F1", "A78BFA", "1F7A5A", "16303A", "081014")
+        p("aurora", "Aurora", true, "4ADE80", "22D3EE", "0B1416", "12222A", "E6F4F1", "A78BFA", "1F7A5A", "16303A", "081014"),
+        // HeadSpark's / SamTweak's "Synthwave (pink on violet)": accent FF4FD8 on panel 1D1033 / card 241540, window
+        // 0C0619, status 3B1A5C; cyan as the second colour, as in HeadSpark's synthwave spectrum.
+        p("synthwave", "Synthwave", true, "FF4FD8", "22E6FF", "0C0619", "1D1033", "F3EAFF", "22E6FF", "3B1A5C", "241540", "08040F")
     )
 
     /** A small, hand-picked set shown in the palette picker. All legacy presets remain in [all] so saved themes keep working. */
     val featured: List<PaletteSpec> = listOf(
-        "paper", "pearl", "mint", "graphite", "ocean"
+        "paper", "pearl", "mint", "graphite", "ocean", "synthwave"
     ).mapNotNull { id -> all.firstOrNull { it.id == id } }
 
     fun byId(id: String): PaletteSpec? = all.firstOrNull { it.id == id }

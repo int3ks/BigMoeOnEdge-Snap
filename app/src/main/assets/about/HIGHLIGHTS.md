@@ -7,6 +7,7 @@ December 2026
 • Auto cores: the accepted throttle step is selectable.
 • Settings no longer lock each other; conflicts are resolved at load, with notes. Tooltips on the controls.
 • About page with version history and licenses.
+• Synthwave colour palette (as in HeadSpark and SamTweak).
 
 November 2026 (7.x)
 • Version numbering 7.NN.
