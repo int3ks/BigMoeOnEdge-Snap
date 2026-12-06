@@ -15,7 +15,9 @@ sealed interface ToolCallParseResult {
  * The text tool protocol (optionally grammar-checked by the engine, see ToolGrammar and docs/tool-calling.md):
  *   model  -> <tool_call>{"name": "...", "arguments": {...}}</tool_call>
  *   app    -> a user turn: <tool_response>...</tool_response>
- * Small models get the JSON slightly wrong all the time, so parsing is deliberately tolerant.
+ * Small models get the JSON slightly wrong all the time, so parsing is deliberately tolerant. Models trained on the
+ * Qwen3-Coder format (Qwen4, Qwen3.5/3.6) sometimes write that instead, mostly when the grammar sits out because they
+ * reason first: <tool_call><function=name><parameter=key>value</parameter></function></tool_call>. It is read too.
  */
 object ToolProtocol {
     const val CALL_OPEN = "<tool_call>"
@@ -75,6 +77,10 @@ object ToolProtocol {
     }
 
     fun parseCall(payload: String): ToolCallParseResult {
+        // The XML form only when it comes before any JSON (a parameter value may itself contain braces).
+        val fn = payload.indexOf(FUNCTION_OPEN)
+        val brace = payload.indexOf('{')
+        if (fn >= 0 && (brace < 0 || fn < brace)) return parseXmlCall(payload.substring(fn))
         val candidate = extractJsonObject(payload)
             ?: return ToolCallParseResult.Malformed("no JSON object found")
         val obj = parseLenient(candidate)
@@ -94,6 +100,33 @@ object ToolProtocol {
             else parseLenient(extractJsonObject(rawArgs) ?: rawArgs)
                 ?: return ToolCallParseResult.Malformed("\"arguments\" is not a JSON object")
             else -> return ToolCallParseResult.Malformed("\"arguments\" is not a JSON object")
+        }
+        return ToolCallParseResult.Ok(ToolCall(name, args.toString()))
+    }
+
+    private const val FUNCTION_OPEN = "<function="
+    private val XML_PARAM = Regex("<parameter=([^>\\s]+)\\s*>(.*?)(?:</parameter>|(?=<parameter=)|(?=</function>)|$)", RegexOption.DOT_MATCHES_ALL)
+
+    /**
+     * <function=name> then <parameter=key>value</parameter> per argument (a missing </parameter> ends at the next
+     * parameter or </function>). A value is text, with the line breaks around it removed; one that is a JSON object
+     * or array is taken as such.
+     */
+    private fun parseXmlCall(s: String): ToolCallParseResult {
+        val nameEnd = s.indexOf('>')
+        if (nameEnd < 0) return ToolCallParseResult.Malformed("unterminated <function=")
+        val name = s.substring(FUNCTION_OPEN.length, nameEnd).trim().trim('"', '\'')
+        if (name.isEmpty()) return ToolCallParseResult.Malformed("missing function name")
+        val body = s.substring(nameEnd + 1).substringBefore("</function>")
+        val args = JSONObject()
+        for (m in XML_PARAM.findAll(body)) {
+            val key = m.groupValues[1].trim('"', '\'')
+            val raw = m.groupValues[2].removePrefix("\r").removePrefix("\n").removeSuffix("\n").removeSuffix("\r")
+            val t = raw.trim()
+            val structured: Any? = if (t.startsWith("{") || t.startsWith("[")) {
+                runCatching { org.json.JSONTokener(t).nextValue() }.getOrNull()?.takeIf { it is JSONObject || it is org.json.JSONArray }
+            } else null
+            args.put(key, structured ?: raw)
         }
         return ToolCallParseResult.Ok(ToolCall(name, args.toString()))
     }

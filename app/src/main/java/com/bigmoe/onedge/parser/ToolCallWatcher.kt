@@ -25,8 +25,8 @@ class ToolCallWatcher {
             return null
         }
         val head = raw.subSequence(openAt, minOf(raw.length, openAt + 400)).toString()
-        val name = NAME.find(head)?.groupValues?.get(1)
-        val target = if (name == null) null else (PATH.find(head) ?: COMMAND.find(head))?.groupValues?.get(1)
+        val name = (NAME.find(head) ?: XML_NAME.find(head))?.groupValues?.get(1)
+        val target = if (name == null) null else (PATH.find(head) ?: COMMAND.find(head) ?: XML_TARGET.find(head))?.groupValues?.get(1)?.trim()
         val label = when {
             name == null -> "Writing a tool call…"
             target.isNullOrBlank() -> "Writing $name…"
@@ -41,6 +41,9 @@ class ToolCallWatcher {
 
     private companion object {
         val NAME = Regex("\"name\"\\s*:\\s*\"([A-Za-z0-9_.-]{1,64})\"")
+        // The Qwen3-Coder form (see ToolProtocol): <function=name> … <parameter=path|command>value
+        val XML_NAME = Regex("<function=([A-Za-z0-9_.-]{1,64})>")
+        val XML_TARGET = Regex("<parameter=(?:path|command)>\\s*([^<\\n]{1,120})")
         val PATH = Regex("\"path\"\\s*:\\s*\"([^\"\\n]{1,120})\"")
         val COMMAND = Regex("\"command\"\\s*:\\s*\"([^\"\\n]{1,120})\"")
     }

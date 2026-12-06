@@ -112,4 +112,13 @@ class ToolProtocolTest {
         assertEquals(listOf("web_search: weather"), MessageContent.toolCallLabels(raw))
         assertEquals(listOf("invalid tool call"), MessageContent.toolCallLabels("<tool_call>nope</tool_call>"))
     }
+
+    @Test
+    fun parsesQwenCoderXmlCall() {
+        val c = ok("\n<function=termux>\n<parameter=command>\nls -la {a}\n</parameter>\n<parameter=opts>\n{\"x\": 1}\n</parameter>\n</function>\n")
+        assertEquals("termux", c.name)
+        val a = JSONObject(c.arguments)
+        assertEquals("ls -la {a}", a.getString("command"))
+        assertEquals(1, a.getJSONObject("opts").getInt("x"))
+    }
 }
