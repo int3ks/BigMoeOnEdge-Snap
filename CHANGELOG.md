@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Archive: drafters, LoRAs and projectors like models; Eject.** MTP drafters, LoRA adapters and vision projectors in their lists get the same buttons as models: Copy to archive, Delete (asks first), or Remove from list for a file used where it lies; from the archive they come back with Copy to Models (the model folder sorts them by name / header). A LoRA has no "Use in place" (adapters are only found in the model folder). Source folders: "Remove" is now "Remove source folder" (it only forgets the folder), and a USB source has an **Eject** button: it unloads a model read from that drive, then opens Android's storage settings, where the drive is ejected (an app may not unmount a volume itself).
+
 - **Fix: dark headings with the Gradient (and Glass) style.** Those styles draw cards, bars and pages with a transparent container, so Material took the text colour from `LocalContentColor`, whose default is black: on dark palettes (Synthwave and others) headings were nearly unreadable. The theme now starts every screen with the palette's text colour, and `AppCard` names its text colour. `ui/theme/Theme.kt`.
 
 - **Synthwave palette.** HeadSpark's / SamTweak's "Synthwave" (neon pink FF4FD8 on deep violet, cyan as second colour) as a dark palette under Appearance, also in the short picker list. `ui/theme/PaletteSpec.kt`.

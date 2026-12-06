@@ -44,6 +44,8 @@ internal fun ModelArchiveCard(
     /** A suggested folder (a removable volume's models folder) to add. */
     onAddSuggestion: (SourceSuggestion) -> Unit,
     onRemoveSource: (String) -> Unit,
+    /** The drive with this source folder is to be ejected: release it, then open Android's storage settings. */
+    onEject: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onFetch: (String, FetchTarget) -> Unit,
     onUseInPlace: (String) -> Unit,
@@ -94,7 +96,16 @@ internal fun ModelArchiveCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { onRemoveSource(st.source.path) }) { Text("Remove") }
+                    // Removing only forgets the folder; ejecting the USB drive is Android's job (an app may not
+                    // unmount a volume), so Eject opens Android's storage settings, where the drive can be ejected.
+                    com.bigmoe.onedge.ui.common.Tip("Forget this source folder; the files on it stay") {
+                        TextButton(onClick = { onRemoveSource(st.source.path) }) { Text("Remove source folder") }
+                    }
+                    if (st.reachable && !st.source.path.startsWith("/storage/emulated/")) {
+                        com.bigmoe.onedge.ui.common.Tip("Let go of the drive and open Android's storage settings to eject it") {
+                            OutlinedButton(onClick = { onEject(st.source.path) }) { Text("Eject") }
+                        }
+                    }
                 }
             }
             // Free space per place; refreshed with the page (Refresh, and after every copy or move).
@@ -209,7 +220,8 @@ private fun ArchiveRow(
                 onClick = { onFetch(entry.name, FetchTarget.MODEL_FOLDER) },
                 enabled = idle && usable && hasModelFolder && !inFolder
             ) { Text(if (inFolder) "In Models" else "Copy to Models") }
-            TextButton(onClick = { onUseInPlace(entry.name) }, enabled = usable && !entry.inPlace) {
+            // A LoRA adapter is only found in the model folder (or the app's storage), so it has no "in place".
+            if (!ModelManager.isLoraName(entry.name)) TextButton(onClick = { onUseInPlace(entry.name) }, enabled = usable && !entry.inPlace) {
                 Text(if (entry.inPlace) "Used in place" else "Use in place")
             }
         }

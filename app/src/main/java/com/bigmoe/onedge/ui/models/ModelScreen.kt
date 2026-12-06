@@ -403,6 +403,13 @@ fun ModelScreen(
                     onAddFolder = { archiveFolderPicker.launch(null) },
                     onAddSuggestion = { addSource = it.name to it.path },
                     onRemoveSource = viewModel::removeArchiveSource,
+                    onEject = { path ->
+                        // A model read in place from this drive keeps files open on it: unload first.
+                        if (engineModelPath(engine)?.startsWith(path.trimEnd('/') + "/") == true) viewModel.unload()
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    },
                     onRefresh = viewModel::refresh,
                     onFetch = viewModel::fetchFromArchive,
                     onUseInPlace = viewModel::useArchiveModelInPlace,
@@ -502,47 +509,21 @@ fun ModelScreen(
                             )
                         }
                     },
-                    actions = {
-                        val inModelFolder = !model.inAppStorage && ui.modelFolder?.let { model.path.startsWith("$it/") } == true
-                        val place = com.bigmoe.onedge.core.FetchTarget.MODEL_FOLDER
-                        val entry = ui.archiveEntries.firstOrNull { it.name == model.name && place in it.copies }
-                        val isCopy = (model.inAppStorage || inModelFolder) && entry != null
-                        if (inModelFolder || model.inAppStorage) {
-                            // Copy: the model stays here (e.g. to test the same model on the phone too); delete it later if wanted.
-                            if (!isCopy && ui.archiveSources.isNotEmpty()) {
-                                com.bigmoe.onedge.ui.common.Tip("Copy the model file to the archive; it stays here too") {
-                                    OutlinedButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
-                                        Text("Copy to archive")
-                                    }
-                                }
-                            }
-                            com.bigmoe.onedge.ui.common.Tip("Delete the model file from this device (asks first)") {
-                                // Same look as the other buttons; the confirmation dialog has the red button.
-                                OutlinedButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
-                                    Text("Delete", maxLines = 1, softWrap = false)
-                                }
-                            }
-                        } else {
-                            // A file used where it lies (archive, other folder): only the list entry goes.
-                            com.bigmoe.onedge.ui.common.Tip("Remove it from the list; the file stays where it is") {
-                                OutlinedButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
-                            }
-                        }
-                    }
+                    actions = { FileButtons(model, ui, viewModel) { deleteAsk = it } }
                 )
             }
             // Auxiliary files below the models, each kind in its own list: attach them to a model in its card above.
             if (ui.drafts.isNotEmpty()) {
                 item(key = "drafts_header") { SectionHeader("MTP drafters", "Attach one to a model above; used when Guess ahead is MTP.") }
-                items(ui.drafts, key = { "draft:${it.path}" }) { AuxFileCard(it) { viewModel.delete(it.path) } }
+                items(ui.drafts, key = { "draft:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             if (ui.loras.isNotEmpty()) {
                 item(key = "loras_header") { SectionHeader("LoRA adapters", "Attach one to a model above; applied when that model loads.") }
-                items(ui.loras, key = { "lora:${it.path}" }) { AuxFileCard(it) { viewModel.delete(it.path) } }
+                items(ui.loras, key = { "lora:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             if (projectors.isNotEmpty()) {
                 item(key = "mmproj_header") { SectionHeader("Vision projectors (mmproj)", "Attach one to a model above; it loads together with that model.") }
-                items(projectors, key = { "mmproj:${it.path}" }) { AuxFileCard(it) { viewModel.delete(it.path) } }
+                items(projectors, key = { "mmproj:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             item(key = "app_storage") {
                 AppStorageCard(
@@ -657,9 +638,48 @@ private fun SectionHeader(title: String, subtitle: String?) {
     }
 }
 
-/** One MTP drafter, LoRA adapter or projector file in its list, with its size and a Remove button. */
+/**
+ * The file's buttons, the same for models and for MTP drafters, LoRA adapters and projectors: a file in the model
+ * folder or the app's storage can be copied to the archive (unless it is there already) and deleted (asks first);
+ * a file used where it lies (archive, another folder) can only leave the list.
+ */
 @Composable
-private fun AuxFileCard(file: ModelFile, onRemove: () -> Unit) {
+private fun FileButtons(
+    model: ModelFile,
+    ui: ModelsUiState,
+    viewModel: ModelViewModel,
+    onDeleteAsk: (Pair<ModelFile, Boolean>) -> Unit
+) {
+    val inModelFolder = !model.inAppStorage && ui.modelFolder?.let { model.path.startsWith("$it/") } == true
+    val place = com.bigmoe.onedge.core.FetchTarget.MODEL_FOLDER
+    val entry = ui.archiveEntries.firstOrNull { it.name == model.name && (model.inAppStorage || place in it.copies) }
+    val isCopy = (model.inAppStorage || inModelFolder) && entry != null
+    if (inModelFolder || model.inAppStorage) {
+        // Copy: the file stays here (e.g. to test the same model on the phone too); delete it later if wanted.
+        if (!isCopy && ui.archiveSources.isNotEmpty()) {
+            com.bigmoe.onedge.ui.common.Tip("Copy the file to the archive; it stays here too") {
+                OutlinedButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
+                    Text("Copy to archive")
+                }
+            }
+        }
+        com.bigmoe.onedge.ui.common.Tip("Delete the file from this device (asks first)") {
+            // Same look as the other buttons; the confirmation dialog has the red button.
+            OutlinedButton(onClick = { onDeleteAsk(model to isCopy) }, enabled = ui.importProgress == null) {
+                Text("Delete", maxLines = 1, softWrap = false)
+            }
+        }
+    } else {
+        // A file used where it lies (archive, other folder): only the list entry goes.
+        com.bigmoe.onedge.ui.common.Tip("Remove it from the list; the file stays where it is") {
+            OutlinedButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
+        }
+    }
+}
+
+/** One MTP drafter, LoRA adapter or projector file in its list, with its size and the file's buttons. */
+@Composable
+private fun AuxFileCard(file: ModelFile, buttons: @Composable () -> Unit) {
     com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -670,7 +690,7 @@ private fun AuxFileCard(file: ModelFile, onRemove: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall
                 )
             }
-            TextButton(onClick = onRemove) { Text("Remove") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
         }
     }
 }
