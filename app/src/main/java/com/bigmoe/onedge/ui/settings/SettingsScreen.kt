@@ -1,6 +1,7 @@
 package com.bigmoe.onedge.ui.settings
 
 import com.bigmoe.onedge.core.t
+import androidx.compose.ui.text.withStyle
 
 import com.bigmoe.onedge.ui.theme.AppCard
 import android.content.Intent
@@ -103,17 +104,17 @@ private object Choices {
 }
 
 private fun denseLabel(d: DenseWeights) = when (d) {
-    DenseWeights.MMAP -> "Mmap (baseline)"
-    DenseWeights.WARMED -> "Warm at load"
-    DenseWeights.ANONYMOUS -> "Anon (O_DIRECT)"
-    DenseWeights.PINNED -> "Pinned (dma-buf)"
+    DenseWeights.MMAP -> t("Mmap (baseline)")
+    DenseWeights.WARMED -> t("Warm at load")
+    DenseWeights.ANONYMOUS -> t("Anon (O_DIRECT)")
+    DenseWeights.PINNED -> t("Pinned (dma-buf)")
 }
 
 private fun denseBlurb(d: DenseWeights) = when (d) {
-    DenseWeights.MMAP -> "Left to the kernel, faulted in as touched. The baseline."
-    DenseWeights.WARMED -> "Paged in once at load, so the first tokens do not fault. Best when the model fits in RAM."
-    DenseWeights.ANONYMOUS -> "Read into the app's own memory. Reclaim compresses them instead of dropping them, so a refault costs no flash read. The default."
-    DenseWeights.PINNED -> "As Anon, but reclaim cannot touch it at all, not even to compress. Pays off over a long conversation."
+    DenseWeights.MMAP -> t("Left to the kernel, read from the model file when first touched. Under memory pressure they are dropped and read from flash again. The baseline.")
+    DenseWeights.WARMED -> t("As Mmap, but read in once at load, so the first tokens do not wait for flash. Best when the model fits in RAM.")
+    DenseWeights.ANONYMOUS -> t("Read into the app's own memory. Under memory pressure they are swapped (zram) instead of dropped, so a refault costs no flash read, unless the phone's swap itself lies on flash (Samsung RAM Plus, Honor RAM Turbo). The default.")
+    DenseWeights.PINNED -> t("As Anon, but Android cannot reclaim them at all, not even into swap: no slow tokens after the app was in the background. The memory stays taken, so on a phone with little RAM other apps are closed sooner.")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -556,7 +557,22 @@ private fun SettingsContent(
                 DenseWeights.values().map { it to denseLabel(it) },
                 settings.denseWeights
             ) { viewModel.updateDenseWeights(it) }
-            Hint(denseBlurb(settings.denseWeights))
+            // All four explained at once (the chosen one in bold), so they can be compared before choosing.
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DenseWeights.values().forEach { d ->
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
+                                append(denseLabel(d)).append(": ")
+                            }
+                            append(denseBlurb(d))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (d == settings.denseWeights) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (d == settings.denseWeights) androidx.compose.ui.text.font.FontWeight.Medium else null
+                    )
+                }
+            }
             SwitchRow(
                 "Stream row-gathered tables",
                 "A dense table the model only reads a few ROWS from per token (the token embedding) does not need to be in RAM: only the rows are read, from flash. Lossless - the output is identical. On a model where no table qualifies this does nothing. Not used while NPU prefill is on for the model (the two do not combine): a model's card can switch its NPU off.",
