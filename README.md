@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://github.com/int3ks/BigMoeOnEdge-Snap/releases"><img src="https://img.shields.io/github/v/release/int3ks/BigMoeOnEdge-Snap?display_name=tag" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/int3ks/BigMoeOnEdge-Snap" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License"></a>
 </p>
 
 ---
