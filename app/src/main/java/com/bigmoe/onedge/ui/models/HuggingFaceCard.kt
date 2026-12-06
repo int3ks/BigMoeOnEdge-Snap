@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -418,9 +419,9 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 Text("Hugging Face search", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text(if (open) "▲" else "▼")
             }
-            own.forEach { d ->
+            own.forEachIndexed { i, d ->
                 val frac = if (d.total > 0) (d.done.toFloat() / d.total).coerceIn(0f, 1f) else 0f
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().then(stripe(i))) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(d.name, style = MaterialTheme.typography.bodySmall)
@@ -430,15 +431,21 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                             )
                         }
                         if (d.state == "paused")
-                            TextButton(onClick = { runCatching { HfDl.resumeJob(context, d.id) } }) { Text("Resume") }
+                            com.bigmoe.onedge.ui.common.Tip("Continue this download") {
+                                TextButton(onClick = { runCatching { HfDl.resumeJob(context, d.id) } }) { Text("Resume") }
+                            }
                         else
-                            TextButton(onClick = { runCatching { HfDl.pause(context, d.id) } }) { Text("Pause") }
-                        TextButton(onClick = { HfDl.cancel(context, d.id) }) { Text("Cancel") }
+                            com.bigmoe.onedge.ui.common.Tip("Pause this download; Resume goes on where it stopped") {
+                                TextButton(onClick = { runCatching { HfDl.pause(context, d.id) } }) { Text("Pause") }
+                            }
+                        com.bigmoe.onedge.ui.common.Tip("Stop this download and delete what was loaded") {
+                            TextButton(onClick = { HfDl.cancel(context, d.id) }) { Text("Cancel") }
+                        }
                     }
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 }
             }
-            downloads.forEach { d ->
+            downloads.forEachIndexed { i, d ->
                 val frac = if (d.total > 0) (d.done.toFloat() / d.total).coerceIn(0f, 1f) else 0f
                 val state = when (d.status) {
                     DownloadManager.STATUS_PENDING -> "waiting"
@@ -447,7 +454,7 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                     DownloadManager.STATUS_SUCCESSFUL -> "done, moving to Models"
                     else -> String.format(Locale.ROOT, "%.0f %%", frac * 100)
                 }
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().then(stripe(own.size + i))) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(d.name, style = MaterialTheme.typography.bodySmall)
@@ -524,7 +531,9 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 "Several formats can be chosen; then only repos holding a file of one of them are listed (each repo's file list is read, so it takes a few seconds). Downloads go straight into $modelsDir with several connections per file and resume after a network drop or an app restart. Fewer connections if Hugging Face answers 429.",
                 style = MaterialTheme.typography.bodySmall
             )
-            repos.forEach { r ->
+            repos.forEachIndexed { ri, r ->
+                // Alternating light / dark rows, so a button on the far right is seen to belong to its row.
+                Column(Modifier.fillMaxWidth().then(stripe(ri))) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).clickable { openRepo(r) }.padding(vertical = 4.dp)) {
                         Text(r.id, style = MaterialTheme.typography.bodyMedium)
@@ -534,17 +543,23 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    TextButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${r.id}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }) { Text("Open") }
+                    com.bigmoe.onedge.ui.common.Tip("Open the repository on huggingface.co") {
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${r.id}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }) { Text("Open") }
+                    }
                 }
                 if (expanded == r.id) {
                     if (modelsDir.isBlank()) Text("Choose a model folder on the Models page first: downloads go there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     val files = r.files
                     if (files == null) Text("Loading files...", style = MaterialTheme.typography.bodySmall)
                     else if (files.isEmpty()) Text("No GGUF files", style = MaterialTheme.typography.bodySmall)
-                    else groupModels(files).forEach { m ->
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    else groupModels(files).forEachIndexed { fi, m ->
+                        // The files of the open repository alternate too, a shade darker than the repository rows.
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp).then(stripe(fi, strong = true)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.name, style = MaterialTheme.typography.bodySmall)
                                 Text(
@@ -552,15 +567,16 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
-                            TextButton(enabled = modelsDir.isNotBlank(), onClick = {
+                            com.bigmoe.onedge.ui.common.Tip("Download into the model folder") { TextButton(enabled = modelsDir.isNotBlank(), onClick = {
                                 m.parts.forEach { f ->
                                     val url = "https://huggingface.co/${r.id}/resolve/main/" + f.path.split('/').joinToString("/") { Uri.encode(it) }
                                     HfDl.enqueue(context, url, File(modelsDir, f.path.substringAfterLast('/')), f.bytes)
                                 }
                                 Toast.makeText(context, "Download started: ${m.name}" + if (m.parts.size > 1) " (${m.parts.size} parts)" else "", Toast.LENGTH_SHORT).show()
-                            }) { Text(if (m.parts.size > 1) "Download all parts" else "Download") }
+                            }) { Text(if (m.parts.size > 1) "Download all parts" else "Download") } }
                         }
                     }
+                }
                 }
             }
         }
@@ -643,3 +659,15 @@ private fun ParamPicker(label: String, value: Int, options: List<Int>, onChange:
         }
     }
 }
+
+
+/** Every second row a little lighter (rounded), so a row's text and its buttons on the far right read as one. */
+@Composable
+private fun stripe(index: Int, strong: Boolean = false): Modifier =
+    if (index % 2 == 0) Modifier
+        .background(
+            MaterialTheme.colorScheme.onSurface.copy(alpha = if (strong) 0.09f else 0.06f),
+            androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+        )
+        .padding(horizontal = 8.dp)
+    else Modifier.padding(horizontal = 8.dp)

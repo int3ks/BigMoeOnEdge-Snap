@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Hugging Face search: alternating rows.** Repositories, the files of an open repository (a shade darker) and running downloads alternate light / dark, so a button on the far right is seen to belong to its row; their buttons (Open, Download, Pause, Resume, Cancel) have tooltips.
+
 - **Model card: its own settings in the second line.** After size and place the card lists, comma-separated, what it sets differently from the global settings: decoding preset, guess ahead (+ drafter), context, Vision, LoRA, KV type, NPU, expert cache, droppable share. Shown on the closed and the open card; replaces the old line that only the closed card had.
 
 - **No tool round when the chat has no tools.** A model that writes `<tool_call>` although no tool is switched on in the chat (imitating earlier calls in the history, or out of habit) no longer starts a round that only answers "tool not enabled"; the answer ends there, and "Writing a tool call…" is not shown. `core/AgentController.kt`.
