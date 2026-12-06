@@ -1173,6 +1173,29 @@ internal fun <T> ChoiceSetting(
 
 
 /**
+ * [count] of [cols] equally wide slots, all as high as the highest item. Intrinsic heights cannot be used for this
+ * (an item may be a SubcomposeLayout, e.g. a drop-down, which cannot report one), so the items are composed once to
+ * measure their natural height and once more to be placed at the common height.
+ */
+@Composable
+private fun EqualHeightRow(cols: Int, gap: androidx.compose.ui.unit.Dp, count: Int, item: @Composable (Int) -> Unit) {
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { c ->
+        val gapPx = gap.roundToPx()
+        val w = ((c.maxWidth - gapPx * (cols - 1)) / cols).coerceAtLeast(0)
+        val loose = androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w)
+        val h = (0 until count).maxOfOrNull { i ->
+            subcompose("measure$i") { item(i) }.maxOfOrNull { it.measure(loose).height } ?: 0
+        } ?: 0
+        val placed = (0 until count).map { i ->
+            subcompose("place$i") { item(i) }.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
+        }
+        layout(c.maxWidth, h) {
+            placed.forEachIndexed { i, ps -> ps.forEach { it.place(i * (w + gapPx), 0) } }
+        }
+    }
+}
+
+/**
  * Settings that belong together, side by side where the screen is wide enough (tablet), one under the other on a
  * phone: as many columns as fit at about 300 dp each, at most three (and never more than there are items).
  */
@@ -1191,15 +1214,19 @@ internal fun SideBySide(
             modifier = m,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-        ) { Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { item() } }
+        ) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) { item() }
+        }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = (maxWidth / minColumn).toInt().coerceIn(1, 3).coerceAtMost(items.size.coerceAtLeast(1))
         Column(verticalArrangement = Arrangement.spacedBy(if (tiles) maxOf(spacing, 8.dp) else spacing)) {
             if (cols == 1) items.forEach { tile(Modifier.fillMaxWidth(), it) }
+            else if (tiles) items.toList().chunked(cols).forEach { row ->
+                EqualHeightRow(cols, 8.dp, row.size) { i -> tile(Modifier, row[i]) }
+            }
             else items.toList().chunked(cols).forEach { row ->
-                // No intrinsic heights here: an item may be a SubcomposeLayout (drop-downs), which cannot report one.
-                Row(horizontalArrangement = Arrangement.spacedBy(if (tiles) 8.dp else 12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { item -> tile(Modifier.weight(1f), item) }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }

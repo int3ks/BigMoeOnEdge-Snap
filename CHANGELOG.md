@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Model card: equal tiles, a clear Delete.** Tiles side by side in one row now have the same height (`EqualHeightRow`: composed once to measure, once to place, since drop-downs cannot report intrinsic heights). Delete is one line without the dots and in a strong red (text and frame); the confirmation dialog stays.
+
 - **Model card: tiles.** Every option of the open card sits on its own lighter tile (SideBySide `tiles`), so what belongs together is seen at a glance and two options next to each other no longer read as one ("Q8_0 NPU"). The NPU choice is laid out like the other rows (name and description left, choice right-aligned, tooltip). The header buttons are all outlined (Load had a frame, Copy/Delete did not); the "Loaded" label next to Unload is gone, the button says it.
 
 - **Tool calls in the Qwen3-Coder form are read.** Qwen4 (and Qwen3.5/3.6) are trained on `<tool_call><function=name><parameter=key>value</parameter></function></tool_call>`; when the call grammar sits out (the model reasons first) they sometimes write that instead of the app's JSON, which ended in "invalid tool call (no JSON object found)" and a retry round. `parser/ToolProtocol.kt` now parses it (values as text, a JSON object/array value as such); the live label (`ToolCallWatcher`) names such calls too. Context choices on the model card: 4k steps to 32k, 8k to 64k, 16k to 128k, then 32k.
