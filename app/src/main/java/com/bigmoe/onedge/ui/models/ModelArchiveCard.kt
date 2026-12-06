@@ -54,13 +54,13 @@ internal fun ModelArchiveCard(
     val idle = ui.importProgress == null
     // Collapsed by default: the list gets long.
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Archive & downloads", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Archive & downloads", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (!expanded) {
                     Text(
                         "${ui.archiveSources.size} source(s)",
@@ -68,7 +68,7 @@ internal fun ModelArchiveCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(if (expanded) "  \u25B4" else "  \u25BE", style = MaterialTheme.typography.titleMedium)
+                Text(if (expanded) "  \u25B4" else "  \u25BE", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             }
             if (expanded) {
             if (ui.archiveSources.isEmpty()) {
@@ -135,13 +135,13 @@ internal fun ModelArchiveCard(
 
             if (ui.archiveEntries.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Text("In the archive", style = MaterialTheme.typography.titleSmall)
+                Text("In the archive", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 ui.archiveEntries.forEach { entry -> ArchiveRow(entry, idle, ui.modelFolder != null, onFetch, onUseInPlace) }
             }
 
             if (ui.downloads.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Text("In Downloads", style = MaterialTheme.typography.titleSmall)
+                Text("In Downloads", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 ui.downloads.forEach { set ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                         Text(set.displayName, style = MaterialTheme.typography.bodyMedium)

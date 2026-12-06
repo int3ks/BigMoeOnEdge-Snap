@@ -415,11 +415,11 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Not collapsible: the search is all this page has. The token sits next to the title.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Hugging Face search", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Hugging Face search", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 com.bigmoe.onedge.ui.common.Tip("Access token for gated or private repositories") {
                     TextButton(onClick = { tokenOpen = !tokenOpen }) {
                         Text(if (HfAuth.token.isBlank()) "Token for gated models…" else "Token: set (gated models)")

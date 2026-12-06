@@ -233,7 +233,7 @@ fun ModelScreen(
                     onRefresh = viewModel::refresh,
                     addFiles = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Add a single file (model, MTP drafter or mmproj)", style = MaterialTheme.typography.titleSmall)
+                            Text("Add a single file (model, MTP drafter or mmproj)", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text(
                                 "A GGUF outside the model folder is added in place: it stays where it is and nothing is copied. " +
                                     "A storage-access permission may be requested the first time.",
@@ -345,7 +345,7 @@ fun ModelScreen(
 
             ui.message?.let { msg ->
                 item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(msg, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = viewModel::dismissMessage) { Text("OK") }
@@ -366,14 +366,14 @@ fun ModelScreen(
             if (ui.incompleteImports.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Incomplete split models", style = MaterialTheme.typography.titleMedium)
+                        Text("Incomplete split models", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         Text("These imports are saved privately and survive app restarts. They cannot be loaded until every shard passes validation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 items(ui.incompleteImports, key = { "incomplete:${it.id}" }) { pending ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(pending.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text(pending.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text("${pending.presentShardIndices.size}/${pending.expectedShardCount} shards imported • ${ModelManager.formatBytes(pending.totalSizeBytes)}", style = MaterialTheme.typography.bodySmall)
                             Text("Missing shard indices: " + pending.missingShardIndices.joinToString { it.toString().padStart(5, '0') }.ifBlank { "none" }, style = MaterialTheme.typography.bodySmall)
                             Text("Status: ${pending.status}", style = MaterialTheme.typography.labelMedium, color = if (pending.validationMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
@@ -652,7 +652,7 @@ internal fun PendingLoadDialog(viewModel: ModelViewModel, pending: PendingLoad) 
 @Composable
 private fun SectionHeader(title: String, subtitle: String?) {
     Column(Modifier.padding(top = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
         subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
@@ -660,10 +660,10 @@ private fun SectionHeader(title: String, subtitle: String?) {
 /** One MTP drafter, LoRA adapter or projector file in its list, with its size and a Remove button. */
 @Composable
 private fun AuxFileCard(file: ModelFile, onRemove: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.titleSmall)
+                Text(file.name, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Text(
                     "${ModelManager.formatBytes(file.sizeBytes)} • " +
                         if (file.inAppStorage) "copy in app storage" else "in ${file.path.substringBeforeLast('/')}",
@@ -684,9 +684,9 @@ private fun StatusCard(
     onReload: () -> Unit,
     onCancelLoad: () -> Unit = {}
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (engine is EngineState.Ready) Text("Loaded: ${engine.info.name}", style = MaterialTheme.typography.titleMedium)
+            if (engine is EngineState.Ready) Text("Loaded: ${engine.info.name}", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             if (engine is EngineState.Loading) Text("Loading ${engine.path.substringAfterLast('/')}…")
             ModelStatusSection(engine, settings, addOnsChanged, onUnload, onReload, onCancelLoad)
         }
@@ -925,7 +925,7 @@ private fun ModelRow(
         }
         actions()
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
       androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Wide (tablet): the buttons in the title row; narrow (phone): in their own row under it.
         val wide = maxWidth >= 600.dp
@@ -938,7 +938,7 @@ private fun ModelRow(
                             contentDescription = if (expanded) "Collapse" else "Expand",
                             modifier = Modifier.size(20.dp)
                         )
-                        Text(model.displayName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
+                        Text(model.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
                     }
                     // What this card sets differently from the global settings, in short, after size and place.
                     val overrides = listOfNotNull(
@@ -1084,9 +1084,9 @@ private fun ModelFolderCard(
     onGrantAccess: () -> Unit,
     addFiles: @Composable () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Model folder", style = MaterialTheme.typography.titleMedium)
+            Text("Model folder", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             val status = when {
                 folder == null -> "Off. Pick a folder and every GGUF in it (and two levels of subfolders) shows up below, " +
                     "used in place: nothing is copied."

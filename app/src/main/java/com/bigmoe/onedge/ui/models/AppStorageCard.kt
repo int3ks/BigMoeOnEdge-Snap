@@ -33,9 +33,9 @@ internal fun AppStorageCard(
     onDelete: (StorageItem) -> Unit
 ) {
     var confirm by remember { mutableStateOf<StorageItem?>(null) }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("App storage used", style = MaterialTheme.typography.titleMedium)
+            Text("App storage used", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Text(
                 "What Android counts as this app's data. The model folder (Internal storage/Models) and the archive are not part of it.",
                 style = MaterialTheme.typography.bodySmall,

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Models and Hugging Face pages no longer look pale.** Their cards used Material's plain card (a lighter surface with greyish text), so the Hugging Face page looked disabled; they now use the same card as Settings (`AppCard`, outlined, the strong text colour), and headings are semi-bold.
+
 - **Settings → About.** New section below Diagnostics: installed version, GitHub and Releases links, a short version history of the most important changes and fixes (`assets/about/HIGHLIGHTS.md`) and the licenses shipped in the app (NOTICE, Apache 2.0, llama.cpp's MIT), as Apache 2.0 and MIT ask for them to travel with the program. `ui/settings/AboutSection.kt`.
 
 - **License files.** The repository had no `LICENSE` (the README linked to one, GitHub showed "not specified"): added the Apache License 2.0 text (as in BigMoeOnEdge) and a `NOTICE` with the origins (BigMoeOnEdge, BigMoeOnEdge+), where the changes are recorded and the third-party licenses (llama.cpp / ggml MIT, Jetpack).

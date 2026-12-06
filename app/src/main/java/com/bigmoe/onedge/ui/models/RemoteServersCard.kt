@@ -42,9 +42,9 @@ fun RemoteServersCard(viewModel: ModelViewModel) {
     val loading = engine is EngineState.Loading
     var editing by remember { mutableStateOf<RemoteServer?>(null) }
 
-    Card(Modifier.fillMaxWidth()) {
+    com.bigmoe.onedge.ui.theme.AppCard(base = MaterialTheme.colorScheme.surfaceContainerLow, outline = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Server models (OpenAI API)", style = MaterialTheme.typography.titleMedium)
+            Text("Server models (OpenAI API)", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Text(
                 "Use a model on another machine, e.g. llama-server on the PC: base URL like http://192.168.1.20:8080/v1. " +
                     "Tools and Termux work as with a local model.",
