@@ -563,7 +563,7 @@ private fun SettingsContent(
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
-                                append(denseLabel(d)).append(": ")
+                                append(denseLabel(d)); append(": ")
                             }
                             append(denseBlurb(d))
                         },
