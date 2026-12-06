@@ -48,6 +48,30 @@ the drafted tokens were accepted, and every verify pass needs the experts of sev
 On the 12 GB phone the NPU prefill loaded with Q4_0 but not with UD-Q4_K_M; without the NPU the first token of a long
 prompt takes minutes there. On the phone, heat is the main limit for decode.
 
+## ✨ What else is new (v7.60 – v7.78)
+
+* **Model card reworked:** Load / Unload, copy to archive and delete sit in the card's header, so they work on a closed
+  card; the options stand side by side on tiles on a tablet; the card's own settings (preset, context, Vision, KV, NPU,
+  cache …) are listed under the model's name.
+* **Context size per model** (4k steps up to 32k, then coarser), next to the decoding preset and guess ahead.
+* **Notification while a model is loaded:** model, app memory and zram, with an Unload button; the answer notification
+  has a Stop button.
+* **Hugging Face page:** pause / resume and parallel downloads, several quants at once (also typed: `q4_k_p q5_k_p`),
+  parameter range, a token for gated models (synced via OneDrive, never replaced by an empty one), a compact layout
+  with alternating rows.
+* **Tool calls in the Qwen-Coder form** (`<function=…><parameter=…>`) are understood, so Qwen4 / Qwen3.6 no longer lose
+  a round to "invalid tool call"; a chat without tools no longer runs a call the model writes anyway.
+* **Auto cores:** the accepted throttle step is selectable (1–4), and Auto may add cores below it.
+* **Settings never lock each other any more:** combinations the engine cannot run are resolved at load, with a note;
+  related options stand side by side, and the controls have tooltips (hover or long press).
+* **Run details per answer:** guess ahead and its hit rate, NPU prefill tokens, ms per token, cores and heat; a long
+  press copies them.
+* **Performance log:** an app update is no longer counted as a crash; export from a chosen version and for several
+  models.
+* **Settings → About:** version, GitHub, a short version history and the licenses (the repository now carries
+  `LICENSE` and `NOTICE`, Apache 2.0).
+* **Synthwave colour palette**, as in HeadSpark and SamTweak.
+
 ## What is BigMoeOnEdge²?
 
 BigMoeOnEdge² is a fork of [BigMoeOnEdge+](https://github.com/hamodexd217/BigMoeOnEdge-plus), which is itself a fork of
