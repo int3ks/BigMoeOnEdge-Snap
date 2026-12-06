@@ -496,8 +496,8 @@ fun ChatScreen(
                         // A run stopped before its final answer (last message: an answer marked Stopped, or a tool
                         // result): Continue goes on with everything gathered instead of starting over like Regenerate.
                         val lastMsg = uiState.messages.lastOrNull()
+                        // Shown also without a loaded model (after an update, say): a tap then says to load one.
                         val canContinue = !uiState.isGenerating && !showLiveBubble && lastMsg != null &&
-                            uiState.engineState is com.bigmoe.onedge.core.EngineState.Ready &&
                             (lastMsg.role == MessageRole.TOOL ||
                                 (lastMsg.role == MessageRole.ASSISTANT && lastMsg.note == com.bigmoe.onedge.core.AgentController.NOTE_STOPPED))
                         if (canContinue) {
