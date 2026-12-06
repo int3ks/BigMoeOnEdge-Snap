@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Settings → About.** New section below Diagnostics: installed version, GitHub and Releases links, a short version history of the most important changes and fixes (`assets/about/HIGHLIGHTS.md`) and the licenses shipped in the app (NOTICE, Apache 2.0, llama.cpp's MIT), as Apache 2.0 and MIT ask for them to travel with the program. `ui/settings/AboutSection.kt`.
+
 - **License files.** The repository had no `LICENSE` (the README linked to one, GitHub showed "not specified"): added the Apache License 2.0 text (as in BigMoeOnEdge) and a `NOTICE` with the origins (BigMoeOnEdge, BigMoeOnEdge+), where the changes are recorded and the third-party licenses (llama.cpp / ggml MIT, Jetpack).
 
 - **Hugging Face page: compact layout.** The search card no longer folds (it is all the page has); the token button sits next to the title. Groups stand side by side where they fit and wrap on a phone: Quants | Format guide, Params | Connections, Search + status | Sort. The quant button has its text on the left; its drop-down is wide enough for the hint on one line, and "q4_k_p q5_k_p" (spaces, commas or semicolons) adds two quants. Tooltips on the new and moved controls.

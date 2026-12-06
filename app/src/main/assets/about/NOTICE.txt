@@ -1,0 +1,25 @@
+BigMoeOnEdge² (BigMoeOnEdge-Snap)
+Copyright 2026 Thomas Leppkes (int3ks)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project is a modified fork of, and contains code from:
+
+* BigMoeOnEdge+ (https://github.com/hamodexd217/BigMoeOnEdge-plus),
+  Apache License 2.0 as stated in its README, by hamodexd217.
+* BigMoeOnEdge (https://github.com/Helldez/BigMoeOnEdge), Apache License 2.0, by Helldez.
+  The native engine in app/src/main/cpp/core comes from it (0.28 baseline) with local changes.
+
+Files from these projects have been modified; the changes are recorded in CHANGELOG.md
+("Snap fork" section) and in the git history of this repository.
+
+Third-party components keep their own licenses:
+
+* llama.cpp / ggml (https://github.com/ggml-org/llama.cpp), MIT License,
+  Copyright (c) 2023-2026 The ggml authors. Vendored in app/src/main/cpp/third_party/llama.cpp
+  with local patches (patches/); its license and the licenses of its own dependencies are in
+  app/src/main/cpp/third_party/llama.cpp/LICENSE and .../licenses/.
+* Android Jetpack (Compose, Room, DataStore, WorkManager and others), Kotlin and kotlinx libraries:
+  Apache License 2.0, used as Gradle dependencies.
+
+Model files (GGUF) are not part of this project; each model has its own license.

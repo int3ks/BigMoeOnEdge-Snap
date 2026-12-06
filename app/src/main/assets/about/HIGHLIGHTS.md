@@ -1,0 +1,26 @@
+December 2026
+• Qwen4 (Qwen4-35B-A3B) runs: new architecture ported into the engine, its large n-gram table read from flash, MTP head, decoding presets "Qwen4" and "MTP".
+• Model card reworked: Load / Unload, copy and delete in the header; options on tiles side by side on a tablet; context size per model; the card's own settings listed under its name.
+• Tool calls in the Qwen-Coder form are understood; a chat without tools no longer runs a tool call the model writes anyway.
+• Notification while a model is loaded (memory, Unload) and a Stop button in the answer notification.
+• Hugging Face page: pause / resume, parallel downloads, several quants, parameter range, token for gated models (synced via OneDrive), alternating rows.
+• Auto cores: the accepted throttle step is selectable.
+• Settings no longer lock each other; conflicts are resolved at load, with notes. Tooltips on the controls.
+• About page with version history and licenses.
+
+November 2026 (7.x)
+• Version numbering 7.NN.
+• Agent: ask-user tool, web budget per message, automatic compaction of long chats, actions folded into one line, wiki and help tools.
+• Engine: persistent compute threads, one core per thread, Auto cores by Android's throttling signals; fixes and speed-ups ported from upstream BigMoeOnEdge 0.41–0.46.
+• Expert cache Auto grows with free RAM; droppable cache share; sliding-window layers keep only their window.
+• OneDrive chat sync, chats as files; server models over the OpenAI API.
+• Hugging Face search on its own page with a format guide.
+• App language from JSON files, translation mode.
+• Performance log with export for Claude, crash counting, settings advice per model.
+
+October – November 2026 (0.6.x, fork start)
+• Fork of BigMoeOnEdge+ 0.6.0: NPU prefill on the Hexagon, MTP fix.
+• Model archive on external storage, KV snapshots on disk, memory estimate per model, cancel a load.
+• Agent with Termux, dictation and read aloud offline, share into the app, decoding presets, regenerate keeps earlier answers.
+
+The full list of changes is CHANGELOG.md on GitHub.

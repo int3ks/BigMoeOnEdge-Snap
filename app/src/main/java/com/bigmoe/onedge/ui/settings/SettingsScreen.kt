@@ -205,6 +205,7 @@ private fun SettingsContent(
     var agentExpanded by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var workspaceExpanded by remember { mutableStateOf(false) }
+    var aboutExpanded by remember { mutableStateOf(false) }
     var editingPalette by remember { mutableStateOf<PaletteSpec?>(null) }
     var editingIsNew by remember { mutableStateOf(false) }
 
@@ -966,6 +967,16 @@ private fun SettingsContent(
             // ------------------------------------------------------------ local API server (last, collapsed by default)
             ApiServerSection(settings = settings, readyInfo = readyInfo, viewModel = viewModel)
             }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // ------------------------------------------------------------ about (version, GitHub, history, licenses)
+        SettingsFoldout(
+            title = "About", subtitle = "Version, GitHub, version history, licenses", expanded = aboutExpanded,
+            onToggle = { aboutExpanded = !aboutExpanded }
+        )
+        androidx.compose.animation.AnimatedVisibility(visible = aboutExpanded, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            AboutSection()
         }
         Spacer(Modifier.height(8.dp))
 
