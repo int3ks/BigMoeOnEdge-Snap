@@ -8,6 +8,7 @@ December 2026
 • Settings no longer lock each other; conflicts are resolved at load, with notes. Tooltips on the controls.
 • About page with version history and licenses.
 • Archive also for MTP drafters, LoRAs and vision projectors; Eject for USB source folders.
+• The vision projector is only in memory while an image is read (fixes low-memory kills on 12 GB phones).
 • Synthwave colour palette (as in HeadSpark and SamTweak).
 
 November 2026 (7.x)

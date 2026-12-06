@@ -428,6 +428,11 @@ struct Session::Impl {
     std::unique_ptr<llama_context, void (*)(llama_context *)> ctx{nullptr, llama_free};
 #ifdef BMOE_HAVE_MTMD
     mtmd::context_ptr mtmd;
+    // The projector is loaded only for a turn that carries images and freed when that turn ends (about 0.9 GB for a
+    // 35B model's F16 mmproj, which a 12 GB phone cannot spare beside the expert cache). Path and parameters are kept
+    // from the session open.
+    std::string mmproj_path;
+    mtmd_context_params mmproj_params{};
 #endif
     bool kv_has_media = false;
     // True until Session::open() has finished: only then may a cancelled load stop a decode (the
@@ -672,7 +677,7 @@ int Session::n_ctx() const {
 }
 bool Session::supports_vision() const {
 #ifdef BMOE_HAVE_MTMD
-    return impl_ && impl_->mtmd != nullptr;
+    return impl_ && (impl_->mtmd != nullptr || !impl_->mmproj_path.empty());
 #else
     return false;
 #endif
@@ -1338,9 +1343,11 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
             return !p->cancelled();
         };
         mp.cb_eval_user_data = &im;
-        im.mtmd.reset(mtmd_init_from_file(cfg.mmproj_path.c_str(), model, mp));
-        if (!im.mtmd) return fail("failed to load the vision projector (mmproj): " + cfg.mmproj_path);
-        if (!mtmd_support_vision(im.mtmd.get())) return fail("the mmproj has no vision encoder");
+        // Not loaded here: only a turn with images loads it (see generate), so it costs no memory meanwhile.
+        if (FILE * f = std::fopen(cfg.mmproj_path.c_str(), "rb")) std::fclose(f);
+        else return fail("cannot read the vision projector (mmproj): " + cfg.mmproj_path);
+        im.mmproj_path = cfg.mmproj_path;
+        im.mmproj_params = mp;
 #else
         return fail("this build has no multimodal support (BMOE_ENABLE_MULTIMODAL was off)");
 #endif
@@ -1932,8 +1939,23 @@ RunResult Session::generate(const GenerateRequest & req,
     const bool verify_by_draw = tool_gs != nullptr || smpl_use != nullptr;
 
     const bool image_turn = !req.images.empty();
+#ifdef BMOE_HAVE_MTMD
+    // A projector loaded for this turn is freed on every exit path of the turn.
+    struct ProjectorRelease {
+        Impl & im;
+        bool armed = false;
+        ~ProjectorRelease() { if (armed) im.mtmd.reset(); }
+    } projector_release{im};
+#endif
     if (image_turn) {
 #ifdef BMOE_HAVE_MTMD
+        if (!im.mtmd && !im.mmproj_path.empty()) {
+            im.mmproj_params.n_threads = im.cfg.n_threads;
+            im.mtmd.reset(mtmd_init_from_file(im.mmproj_path.c_str(), im.model.get(), im.mmproj_params));
+            if (!im.mtmd) return fail("failed to load the vision projector (mmproj): " + im.mmproj_path);
+            projector_release.armed = true;
+            if (!mtmd_support_vision(im.mtmd.get())) return fail("the mmproj has no vision encoder");
+        }
         if (!im.mtmd) return fail("this session was opened without a vision projector (mmproj)");
         if (!im.chat_on) return fail("images need chat mode");
         for (const ImageRGB & img : req.images) {

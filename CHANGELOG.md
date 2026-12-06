@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Vision projector only while an image is read.** An attached mmproj (about 0.9 GB for Qwen4-35B's F16) stayed in memory for the whole session; on the 12 GB S25 Ultra with Mix-33G Android then killed the app (LOW_MEMORY in the foreground) as soon as an image was read. The engine now only checks the file at load, loads the projector for a turn that carries images and frees it when that turn ends (on every exit path); a later image turn loads it again (a second or two, the file is usually still cached). The model card's memory estimate shows the projector as "only while an image is read" with the sum for such a turn. `core/src/engine/session.cpp`, `ui/models/MemorySection.kt`.
+
 - **Eject opens the drive's own page.** Eject opened the general storage settings (on Samsung: My Files' storage manager, which cannot unmount). It now opens Android's page for that USB drive with Unmount, as file managers do (DocumentsContract DOCUMENT_ROOT_SETTINGS on the drive's root), and falls back to the storage settings where that page is not offered.
 
 - **Archive: drafters, LoRAs and projectors like models; Eject.** MTP drafters, LoRA adapters and vision projectors in their lists get the same buttons as models: Copy to archive, Delete (asks first), or Remove from list for a file used where it lies; from the archive they come back with Copy to Models (the model folder sorts them by name / header). A LoRA has no "Use in place" (adapters are only found in the model folder). Source folders: "Remove" is now "Remove source folder" (it only forgets the folder), and a USB source has an **Eject** button: it unloads a model read from that drive, then opens Android's storage settings, where the drive is ejected (an app may not unmount a volume itself).

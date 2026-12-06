@@ -45,7 +45,9 @@ internal fun MemorySection(
     onCacheMb: (Int?) -> Unit,
     onDiscardPct: (Int?) -> Unit = {},
     /** Shown first, next to the NPU switch where there is room (the card's KV cache choice). */
-    leading: @Composable () -> Unit = {}
+    leading: @Composable () -> Unit = {},
+    /** Size of the attached vision projector (mmproj) file, or null without one. */
+    projectorBytes: Long? = null
 ) {
     val small = MaterialTheme.typography.bodySmall
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
@@ -139,6 +141,12 @@ internal fun MemorySection(
                 if (estimate.npuConvertedBytes > 0) line("NPU: converted copies in RAM", "≈ " + ModelManager.formatBytes(estimate.npuConvertedBytes))
             }
             line("Sum", (if (sumOpen) "> " else "≈ ") + ModelManager.formatBytes(sum), strong = true)
+            // The projector is loaded only while a message with an image is read, then freed again (engine): not in
+            // the sum, but what such a turn needs on top, plus its encoder's work buffers.
+            if (projectorBytes != null && projectorBytes > 0) {
+                line("Vision projector, only while an image is read", "+ ≈ " + ModelManager.formatBytes(projectorBytes))
+                line("Sum while an image is read", (if (sumOpen) "> " else "≈ ") + ModelManager.formatBytes(sum + projectorBytes))
+            }
             line(
                 "This device / free right now",
                 ModelManager.formatBytes(deviceRamBytes) + " / " + (now?.let { ModelManager.formatBytes(it.freeMb * MIB) } ?: "?")

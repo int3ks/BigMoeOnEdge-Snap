@@ -487,7 +487,8 @@ fun ModelScreen(
                             onNpu = { viewModel.setNpuForModel(model.path, it) },
                             onCacheMb = { viewModel.setCacheMbForModel(model.path, it) },
                             onDiscardPct = { viewModel.setDiscardPctForModel(model.path, it) },
-                            leading = kv
+                            leading = kv,
+                            projectorBytes = ui.modelMmprojs[model.path]?.let { p -> projectors.firstOrNull { it.path == p }?.sizeBytes ?: java.io.File(p).length() }
                         )
                     },
                     archiveNote = {
