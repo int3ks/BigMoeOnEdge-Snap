@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **License files.** The repository had no `LICENSE` (the README linked to one, GitHub showed "not specified"): added the Apache License 2.0 text (as in BigMoeOnEdge) and a `NOTICE` with the origins (BigMoeOnEdge, BigMoeOnEdge+), where the changes are recorded and the third-party licenses (llama.cpp / ggml MIT, Jetpack).
+
 - **Hugging Face page: compact layout.** The search card no longer folds (it is all the page has); the token button sits next to the title. Groups stand side by side where they fit and wrap on a phone: Quants | Format guide, Params | Connections, Search + status | Sort. The quant button has its text on the left; its drop-down is wide enough for the hint on one line, and "q4_k_p q5_k_p" (spaces, commas or semicolons) adds two quants. Tooltips on the new and moved controls.
 
 - **Hugging Face search: alternating rows.** Repositories, the files of an open repository (a shade darker) and running downloads alternate light / dark, so a button on the far right is seen to belong to its row; their buttons (Open, Download, Pause, Resume, Cancel) have tooltips.

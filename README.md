@@ -515,4 +515,4 @@ ecosystem. The native engine and vendored components keep their own licenses and
 
 ## License
 
-Apache License 2.0, like BigMoeOnEdge+. See [`LICENSE`](LICENSE).
+Apache License 2.0, like BigMoeOnEdge and BigMoeOnEdge+. See [`LICENSE`](LICENSE); origins, changes and third-party licenses (llama.cpp / ggml: MIT) are listed in [`NOTICE`](NOTICE).
