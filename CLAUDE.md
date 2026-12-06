@@ -56,6 +56,7 @@ from flash. Fork of BigMoeOnEdge+ (hamodexd217/BigMoeOnEdge-plus 0.6.0), engine 
 
 ## UI texts
 
+* Every new control (button, switch, choice) gets a tooltip: wrap it in `ui/common/Tip("…") { }` (hover or long press).
 * Every user-visible text goes through `t("English text")` (`core/I18n.kt`, JSON language files); settings helpers
   translate their literals themselves. After adding texts run `python3 scripts/extract-strings.py` (writes
   `assets/language/english.json`, the template source). No `$` templates in such texts: use `{0}`.

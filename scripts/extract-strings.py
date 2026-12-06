@@ -13,7 +13,7 @@ SRC = os.path.join(ROOT, 'app/src/main/java')
 OUT = os.path.join(ROOT, 'app/src/main/assets/language/english.json')
 LIT = r'"((?:[^"\\\n]|\\.)*)"'
 # A call whose following literals (up to n) are texts.
-CALLS = {r'\bt\(': 1, r'\bHint\(': 1, r'\bSection\(': 1, r'\bSwitchRow\(': 2, r'\bChoiceSetting\(': 1,
+CALLS = {r'\bt\(': 1, r'\bTip\(': 1, r'\bHint\(': 1, r'\bSection\(': 1, r'\bSwitchRow\(': 2, r'\bChoiceSetting\(': 1,
          r'\bPerformanceGroup\(': 2}
 KEYED = [r'\btitle\s*=\s*', r'\bsubtitle\s*=\s*', r'\bto\s+']
 

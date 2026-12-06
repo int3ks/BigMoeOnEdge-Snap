@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Tooltips no longer flicker under the mouse.** A shared `ui/common/Tip` wraps a control: the tooltip is not focusable and keeps a 12 dp gap (the focusable popup over the pointer took the hover away, so it went on and off). The string extractor knows `Tip(`.
+
 - **Settings lock nothing any more.** Guess ahead could not be switched while Row stream (or Route-ahead) was on, and many engine settings were greyed out while another was off (expert cache, streaming, overlap, the prefetchers). All of them stay usable now; a red note says when one will not be used. Combinations the engine refuses are settled at load (`EngineController.resolveConflicts`): cache-based options need the cache, two waves need overlap, Temporal prefetch wins over Predictive prefetch, Guess ahead and the prefetchers win over Route-ahead. Row stream and Guess ahead run together (the engine never refused that pair).
 - **Auto cache settings side by side on a tablet.** The five Auto growth choices sit in up to three columns where the screen is wide enough, one under the other on a phone (`SideBySide`).
 - **First tooltip:** the Edit button on a model card shows "Edit the model's alias for the list" on mouse hover or a long press (Material3 `TooltipBox`).

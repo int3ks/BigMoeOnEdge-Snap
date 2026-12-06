@@ -39,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -928,12 +927,7 @@ private fun ModelRow(
                     TextButton(onClick = onLoad, enabled = !busy) { Text("Load") }
                 }
                 // The display name (alias) of the model; the file is not renamed.
-                // Tooltip on hover (mouse) or long press: a first test of tooltips in the app.
-                androidx.compose.material3.TooltipBox(
-                    positionProvider = androidx.compose.material3.TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                    tooltip = { PlainTooltip { Text(com.bigmoe.onedge.core.t("Edit the model's alias for the list")) } },
-                    state = androidx.compose.material3.rememberTooltipState()
-                ) {
+                com.bigmoe.onedge.ui.common.Tip("Edit the model's alias for the list") {
                     IconButton(onClick = { renameDialog = true }) {
                         Icon(Icons.Default.Edit, contentDescription = "Display name")
                     }
