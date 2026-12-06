@@ -43,7 +43,9 @@ internal fun MemorySection(
     npuAvailable: Boolean,
     onNpu: (Boolean?) -> Unit,
     onCacheMb: (Int?) -> Unit,
-    onDiscardPct: (Int?) -> Unit = {}
+    onDiscardPct: (Int?) -> Unit = {},
+    /** Shown first, next to the NPU switch where there is room (the card's KV cache choice). */
+    leading: @Composable () -> Unit = {}
 ) {
     val small = MaterialTheme.typography.bodySmall
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
@@ -57,7 +59,7 @@ internal fun MemorySection(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Memory", style = MaterialTheme.typography.labelMedium)
 
-        if (npuAvailable) {
+        val npuRow: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("NPU", style = small, modifier = Modifier.width(92.dp))
                 FilterChip(
@@ -68,6 +70,8 @@ internal fun MemorySection(
                 FilterChip(selected = options.npu == false, onClick = { onNpu(false) }, label = { Text("Off") })
             }
         }
+        // Side by side on a tablet: KV cache | NPU, then expert cache | droppable share.
+        if (npuAvailable) com.bigmoe.onedge.ui.settings.SideBySide(leading, npuRow, spacing = 6.dp) else leading()
 
         if (estimate == null || estimate.moe) {
             // The same values as Settings offers, plus "Default" (the global setting).
@@ -76,19 +80,20 @@ internal fun MemorySection(
                 CacheMode.AUTO -> "${settings.cacheMb} MiB, grows"
                 CacheMode.OFF -> "off"
             } + ")"
-            com.bigmoe.onedge.ui.settings.ChoiceSetting(
+            val cacheChoice: @Composable () -> Unit = { com.bigmoe.onedge.ui.settings.ChoiceSetting(
                 "Expert cache for this model",
                 listOf(0 to defaultLabel) + com.bigmoe.onedge.core.SettingChoices.CACHE_MB.map { it to "$it MiB" },
                 selected = options.cacheMb ?: 0
-            ) { onCacheMb(it.takeIf { v -> v > 0 }) }
+            ) { onCacheMb(it.takeIf { v -> v > 0 }) } }
             // -1 stands for "Default" (the global setting); 0 is a real choice here (off for this model).
             val pctLabel = { p: Int -> if (p == 0) "off" else "coldest $p%" }
-            com.bigmoe.onedge.ui.settings.ChoiceSetting(
+            val discardChoice: @Composable () -> Unit = { com.bigmoe.onedge.ui.settings.ChoiceSetting(
                 "Droppable cache share for this model",
                 listOf(-1 to "Default (" + pctLabel(settings.cacheDiscardPct) + ")") +
                     com.bigmoe.onedge.core.SettingChoices.DISCARD_PCT.map { it to pctLabel(it) },
                 selected = options.discardPct ?: -1
-            ) { onDiscardPct(it.takeIf { v -> v >= 0 }) }
+            ) { onDiscardPct(it.takeIf { v -> v >= 0 }) } }
+            com.bigmoe.onedge.ui.settings.SideBySide(cacheChoice, discardChoice, spacing = 4.dp)
         }
         Text("These apply the next time this model loads.", style = MaterialTheme.typography.labelSmall, color = dim)
 

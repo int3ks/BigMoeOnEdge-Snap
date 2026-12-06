@@ -305,7 +305,8 @@ class EngineController(
                 cacheMode = if (memoryOptions.cacheMb != null && requestedGlobal.cacheMode != CacheMode.AUTO) CacheMode.FIXED
                 else requestedGlobal.cacheMode,
                 cacheMb = memoryOptions.cacheMb ?: requestedGlobal.cacheMb,
-                cacheDiscardPct = memoryOptions.discardPct ?: requestedGlobal.cacheDiscardPct
+                cacheDiscardPct = memoryOptions.discardPct ?: requestedGlobal.cacheDiscardPct,
+                nCtx = memoryOptions.nCtx ?: requestedGlobal.nCtx
             )
             // Row streaming does not combine with an NPU prefill (the engine refuses the pair): with the NPU on for this
             // model the setting simply sits out.

@@ -1019,7 +1019,11 @@ class ChatViewModel(
         val prepared = attachmentManager.prepareMedia(
             items.filter { it.kind != AttachmentKind.FILE }, settings.imageMaxDim, settings.videoFrames
         )
-        val contextText = AttachmentContext.build(files, prepared.notes, userText, settings.contextLength)
+        val contextText = AttachmentContext.build(
+            files, prepared.notes, userText,
+            // The context the model was loaded with (its card can set its own), else the global setting.
+            (engineController.state.value as? EngineState.Ready)?.info?.nCtx?.takeIf { it > 0 } ?: settings.contextLength
+        )
         return PreparedAttachments(contextText, prepared.images)
     }
 

@@ -461,8 +461,11 @@ fun ModelScreen(
                     kvType = ui.modelKvTypes[model.path] ?: ModelManager.DEFAULT_KV_CACHE_TYPE,
                     loadedKvType = (engine as? EngineState.Ready)?.info?.takeIf { it.path == model.path }?.config?.kvCacheType,
                     onKvType = { viewModel.setKvCacheType(model.path, it) },
+                    nCtx = ui.modelMemoryOptions[model.path]?.nCtx,
+                    loadedNCtx = loadedInfo?.nCtx,
+                    onContext = { viewModel.setContextForModel(model.path, it) },
                     settings = settings,
-                    memory = {
+                    memory = { kv ->
                         androidx.compose.runtime.LaunchedEffect(model.path) { viewModel.ensureEstimate(model.path) }
                         val memoryNow by com.bigmoe.onedge.core.MemoryWatch.now.collectAsState()
                         val memoryRecords by com.bigmoe.onedge.core.MemoryWatch.records.collectAsState()
@@ -476,10 +479,11 @@ fun ModelScreen(
                             npuAvailable = viewModel.npuAvailable,
                             onNpu = { viewModel.setNpuForModel(model.path, it) },
                             onCacheMb = { viewModel.setCacheMbForModel(model.path, it) },
-                            onDiscardPct = { viewModel.setDiscardPctForModel(model.path, it) }
+                            onDiscardPct = { viewModel.setDiscardPctForModel(model.path, it) },
+                            leading = kv
                         )
                     },
-                    archiveAction = {
+                    archiveNote = {
                         // A local copy of an archive model (app storage or model folder) can go without losing its
                         // settings; any other model of the model folder can move out to the archive.
                         val inModelFolder = !model.inAppStorage && ui.modelFolder?.let { model.path.startsWith("$it/") } == true
@@ -495,21 +499,30 @@ fun ModelScreen(
                                 color = if (entry.reachable) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (inModelFolder || model.inAppStorage) {
-                                // Copy: the model stays here (e.g. to test the same model on the phone too); delete it later if wanted.
-                                if (!isCopy && ui.archiveSources.isNotEmpty()) {
+                    },
+                    actions = {
+                        val inModelFolder = !model.inAppStorage && ui.modelFolder?.let { model.path.startsWith("$it/") } == true
+                        val place = com.bigmoe.onedge.core.FetchTarget.MODEL_FOLDER
+                        val entry = ui.archiveEntries.firstOrNull { it.name == model.name && place in it.copies }
+                        val isCopy = (model.inAppStorage || inModelFolder) && entry != null
+                        if (inModelFolder || model.inAppStorage) {
+                            // Copy: the model stays here (e.g. to test the same model on the phone too); delete it later if wanted.
+                            if (!isCopy && ui.archiveSources.isNotEmpty()) {
+                                com.bigmoe.onedge.ui.common.Tip("Copy the model file to the archive; it stays here too") {
                                     TextButton(onClick = { viewModel.copyModelToArchive(model.path) }, enabled = ui.importProgress == null) {
                                         Text("Copy to archive")
                                     }
                                 }
+                            }
+                            com.bigmoe.onedge.ui.common.Tip("Delete the model file from this device (asks first)") {
                                 TextButton(onClick = { deleteAsk = model to isCopy }, enabled = ui.importProgress == null) {
                                     Text("Delete…", color = MaterialTheme.colorScheme.error)
                                 }
-                            } else {
-                                // A file used where it lies (archive, other folder): only the list entry goes.
+                            }
+                        } else {
+                            // A file used where it lies (archive, other folder): only the list entry goes.
+                            com.bigmoe.onedge.ui.common.Tip("Remove it from the list; the file stays where it is") {
                                 TextButton(onClick = { viewModel.delete(model.path) }) { Text("Remove from list") }
-                                Text("The file stays where it is.", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -730,7 +743,9 @@ private fun ModelStatusSection(
     addOnsChanged: Boolean,
     onUnload: () -> Unit,
     onReload: () -> Unit,
-    onCancelLoad: () -> Unit = {}
+    onCancelLoad: () -> Unit = {},
+    /** False in a model's card: Unload sits in the card's header there. */
+    showUnload: Boolean = true
 ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (engine) {
@@ -824,9 +839,9 @@ private fun ModelStatusSection(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (settingsChanged || addOnsChanged || showUnload) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (settingsChanged || addOnsChanged) Button(onClick = onReload) { Text("Reload model") }
-                        OutlinedButton(onClick = onUnload) { Text("Unload") }
+                        if (showUnload) OutlinedButton(onClick = onUnload) { Text("Unload") }
                     }
                 }
             }
@@ -869,11 +884,17 @@ private fun ModelRow(
     kvType: com.bigmoe.onedge.core.KvCacheType,
     loadedKvType: com.bigmoe.onedge.core.KvCacheType?,
     onKvType: (com.bigmoe.onedge.core.KvCacheType) -> Unit,
+    nCtx: Int?,
+    loadedNCtx: Int?,
+    onContext: (Int?) -> Unit,
     settings: EngineSettings,
-    /** The model's memory choices and overview (NPU, expert cache, estimate); composed only while the card is open. */
-    memory: @Composable () -> Unit = {},
-    /** Archive actions for this model (clear from cache / move to archive), when there are any. */
-    archiveAction: @Composable () -> Unit = {}
+    /** The model's memory choices and overview (NPU, expert cache, estimate) with [kv] (the KV cache row) first;
+     *  composed only while the card is open. */
+    memory: @Composable (kv: @Composable () -> Unit) -> Unit = { it() },
+    /** Where the model also is in the archive; shown at the end of the open card. */
+    archiveNote: @Composable () -> Unit = {},
+    /** The file's buttons (copy to archive, delete, remove from list), in the header next to Load / Unload. */
+    actions: @Composable () -> Unit = {}
 ) {
     // Collapsed by default so a long list stays short; the loaded model opens. Tap the name to toggle.
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(model.path) { mutableStateOf(isLoaded) }
@@ -884,7 +905,27 @@ private fun ModelRow(
     var renameText by remember(model.path, model.displayName) { mutableStateOf(model.displayName) }
     val attachedName = drafts.firstOrNull { it.path == attachedDraftPath }?.name
     val effectiveSpec = spec ?: settings.spec
+    // Load / Unload and the file's buttons: in the header, so they work on a closed card too.
+    val headerButtons: @Composable () -> Unit = {
+        when {
+            isLoaded -> {
+                Text("Loaded", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                com.bigmoe.onedge.ui.common.Tip("Unload the model and free its memory") {
+                    OutlinedButton(onClick = onUnload) { Text("Unload") }
+                }
+            }
+            engine is EngineState.Loading ->
+                Text("Loading…", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            else -> com.bigmoe.onedge.ui.common.Tip("Load this model") {
+                OutlinedButton(onClick = onLoad, enabled = !busy) { Text("Load") }
+            }
+        }
+        actions()
+    }
     Card(modifier = Modifier.fillMaxWidth()) {
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Wide (tablet): the buttons in the title row; narrow (phone): in their own row under it.
+        val wide = maxWidth >= 600.dp
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { expanded = !expanded }) {
@@ -919,13 +960,7 @@ private fun ModelRow(
                         }
                     }
                 }
-                if (isLoaded) {
-                    Text("Loaded", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                } else if (engine is EngineState.Loading) {
-                    Text("Loading…", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                } else {
-                    TextButton(onClick = onLoad, enabled = !busy) { Text("Load") }
-                }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
                 // The display name (alias) of the model; the file is not renamed.
                 com.bigmoe.onedge.ui.common.Tip("Edit the model's alias for the list") {
                     IconButton(onClick = { renameDialog = true }) {
@@ -933,24 +968,33 @@ private fun ModelRow(
                     }
                 }
             }
+            if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { headerButtons() }
             // Guess-ahead settings apply to every model (card above the list); only the drafter file is per model. It can
             // always be attached: with Guess ahead off it simply waits until MTP is switched on.
             if (expanded) {
                 if (engine != null) {
-                    ModelStatusSection(engine, settings, addOnsChanged, onUnload, onReload, onCancelLoad)
+                    ModelStatusSection(engine, settings, addOnsChanged, onUnload, onReload, onCancelLoad, showUnload = false)
                     androidx.compose.material3.HorizontalDivider()
                 }
-                DecodingPresetRow(samplingPreset, onSamplingPreset)
-                GuessAheadRow(spec, settings.spec, loadedSpec, attachedName != null, onSpec)
-                DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft)
-                MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj)
-                LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale)
-                KvCacheRow(kvType, loadedKvType, onKvType)
+                // Side by side where there is room (tablet), one under the other on a phone.
+                com.bigmoe.onedge.ui.settings.SideBySide(
+                    { DecodingPresetRow(samplingPreset, onSamplingPreset) },
+                    { GuessAheadRow(spec, settings.spec, loadedSpec, attachedName != null, onSpec) },
+                    { ContextRow(nCtx, settings.contextLength, loadedNCtx, onContext) },
+                    spacing = 6.dp
+                )
+                com.bigmoe.onedge.ui.settings.SideBySide(
+                    { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft) },
+                    { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
+                    { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
+                    spacing = 6.dp
+                )
                 androidx.compose.material3.HorizontalDivider()
-                memory()
-                archiveAction()
+                memory { KvCacheRow(kvType, loadedKvType, onKvType) }
+                archiveNote()
             }
         }
+      }
     }
     if (renameDialog) {
         AlertDialog(

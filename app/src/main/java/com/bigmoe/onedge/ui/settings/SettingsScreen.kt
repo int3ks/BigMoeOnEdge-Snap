@@ -1174,13 +1174,13 @@ internal fun <T> ChoiceSetting(
 
 /**
  * Settings that belong together, side by side where the screen is wide enough (tablet), one under the other on a
- * phone: as many columns as fit at about 300 dp each, at most three.
+ * phone: as many columns as fit at about 300 dp each, at most three (and never more than there are items).
  */
 @Composable
-internal fun SideBySide(vararg items: @Composable () -> Unit) {
+internal fun SideBySide(vararg items: @Composable () -> Unit, spacing: androidx.compose.ui.unit.Dp = 0.dp) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = (maxWidth / 300.dp).toInt().coerceIn(1, 3)
-        Column {
+        val cols = (maxWidth / 300.dp).toInt().coerceIn(1, 3).coerceAtMost(items.size.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             if (cols == 1) items.forEach { it() }
             else items.toList().chunked(cols).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

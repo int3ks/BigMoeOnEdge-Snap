@@ -347,6 +347,13 @@ class ModelViewModel(
         }
     }
 
+    fun setContextForModel(modelPath: String, nCtx: Int?) {
+        viewModelScope.launch {
+            modelManager.setContextForModel(modelPath, nCtx)
+            refresh()
+        }
+    }
+
     fun setDiscardPctForModel(modelPath: String, pct: Int?) {
         viewModelScope.launch {
             modelManager.setDiscardPctForModel(modelPath, pct)
