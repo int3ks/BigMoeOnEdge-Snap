@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Chat header: no doubled title when unfolded.** A tap on the title showed title and model line again in a panel under the bar, so both stood there twice. Now the bar itself shows nothing while unfolded and the full title (larger) and model line follow right under it in the bar's colour, so the bar just looks taller; a tap folds it again. `ui/chat/ChatScreen.kt`.
+
 - **Tooltips no longer flicker under the mouse.** A shared `ui/common/Tip` wraps a control: the tooltip is not focusable and keeps a 12 dp gap (the focusable popup over the pointer took the hover away, so it went on and off). The string extractor knows `Tip(`.
 
 - **Settings lock nothing any more.** Guess ahead could not be switched while Row stream (or Route-ahead) was on, and many engine settings were greyed out while another was off (expert cache, streaming, overlap, the prefetchers). All of them stay usable now; a red note says when one will not be used. Combinations the engine refuses are settled at load (`EngineController.resolveConflicts`): cache-based options need the cache, two waves need overlap, Temporal prefetch wins over Predictive prefetch, Guess ahead and the prefetchers win over Route-ahead. Row stream and Guess ahead run together (the engine never refused that pair).

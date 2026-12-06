@@ -294,8 +294,13 @@ fun ChatScreen(
                     containerColor = if (AppTheme.visualStyle == AppVisualStyle.SOLID) MaterialTheme.colorScheme.surface else Color.Transparent
                 ),
                 title = {
-                    // One line each in the bar (it has a fixed height); a tap shows both in full in a panel below it.
-                    Column(Modifier.clickable { headerExpanded = !headerExpanded }) {
+                    // One line each in the bar (it has a fixed height). A tap shows both in full right under the bar, in the
+                    // bar's own colour, and the bar itself then shows nothing: the bar looks taller, nothing twice.
+                    if (headerExpanded) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxWidth().height(40.dp).clickable { headerExpanded = false }
+                        )
+                    } else Column(Modifier.clickable { headerExpanded = !headerExpanded }) {
                         Text(
                             chatTitle,
                             maxLines = 1,
@@ -362,11 +367,11 @@ fun ChatScreen(
             if (headerExpanded) {
                 // The full chat title and model line (the bar cuts them to one line each); a tap folds it again.
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (AppTheme.visualStyle == AppVisualStyle.SOLID) MaterialTheme.colorScheme.surface else Color.Transparent,
                     modifier = Modifier.fillMaxWidth().clickable { headerExpanded = false }
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(chatTitle, style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 8.dp)) {
+                        Text(chatTitle, style = MaterialTheme.typography.titleLarge)
                         if (headerModelLine != null) {
                             Text(
                                 headerModelLine,
