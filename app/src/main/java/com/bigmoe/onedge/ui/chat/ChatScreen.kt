@@ -165,7 +165,11 @@ fun ChatScreen(
         }
         regenPending = null
         if (ready == true) {
-            if (messageId.isEmpty()) viewModel.sendMessage(viewModel.uiState.value.inputDraft) else viewModel.regenerate(messageId)
+            when (messageId) {
+                "" -> viewModel.sendMessage(viewModel.uiState.value.inputDraft)
+                CONTINUE_AFTER_LOAD -> viewModel.continueStopped()
+                else -> viewModel.regenerate(messageId)
+            }
         }
     }
     val latestUiState = rememberUpdatedState(uiState)
@@ -504,7 +508,11 @@ fun ChatScreen(
                             item(key = "continue_stopped") {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                                     com.bigmoe.onedge.ui.common.Tip("Go on where it stopped, with everything it found so far") {
-                                        androidx.compose.material3.OutlinedButton(onClick = { viewModel.continueStopped() }) { Text("Continue") }
+                                        androidx.compose.material3.OutlinedButton(onClick = {
+                                            // No model: load the chat's last one (or ask), then continue, as sending does.
+                                            if (uiState.engineState is com.bigmoe.onedge.core.EngineState.Ready) viewModel.continueStopped()
+                                            else loadChatModelOrAsk(CONTINUE_AFTER_LOAD)
+                                        }) { Text("Continue") }
                                     }
                                 }
                             }
@@ -1090,3 +1098,7 @@ private fun ActionGroupRow(messages: List<ChatMessageUiModel>, renderMessage: @C
     }
     if (expanded) Column { messages.forEach { renderMessage(it) } }
 }
+
+
+/** regenPending's message id for "continue the stopped run once the chat's model has loaded". */
+private const val CONTINUE_AFTER_LOAD = "\u0000continue"
