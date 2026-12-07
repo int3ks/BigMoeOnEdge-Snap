@@ -1180,9 +1180,11 @@ private fun isSharedAbsolutePath(rawPath: String): Boolean {
 private fun openVolumeSettings(context: android.content.Context, path: String) {
     val uuid = path.removePrefix("/storage/").substringBefore('/')
     val tries = listOf(
-        android.content.Intent(
-            "android.provider.action.DOCUMENT_ROOT_SETTINGS",
-            android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents", uuid)
+        // Settings' PublicVolumeSettingsActivity matches this action only with the root MIME type: without it the intent
+        // resolved to nothing and the fallback (internal storage) opened.
+        android.content.Intent("android.provider.action.DOCUMENT_ROOT_SETTINGS").setDataAndType(
+            android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents", uuid),
+            android.provider.DocumentsContract.Root.MIME_TYPE_ITEM
         ),
         android.content.Intent(android.provider.Settings.ACTION_MEMORY_CARD_SETTINGS),
         android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
