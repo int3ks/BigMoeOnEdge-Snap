@@ -172,7 +172,10 @@ class AgentController(
             val have = names.intersect(registered)
             have.isNotEmpty() && !switchedOn.containsAll(have)
         }
-        val promptNames = if (requestable) switchedOn + "request_tools" else switchedOn
+        // ask_user is always there: asking back costs nothing and avoids wrong work (its switch now only decides
+        // whether the web needs a yes first, see askBeforeWeb).
+        val promptNames = (if (requestable) switchedOn + "request_tools" else switchedOn) +
+            (if ("ask_user" in registered) setOf("ask_user") else emptySet())
         val granted = ToolGroups.grantedIn(request.history.filter { it.role == MessageRole.TOOL }.map { it.content })
         val enabledNames = HashSet(promptNames).apply {
             granted.forEach { g -> addAll(ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)) }
@@ -205,7 +208,7 @@ class AgentController(
 
         // With ask_user on, the user is always asked at least once before the web is used for this message: if the
         // model has not asked anything yet, the app asks whether it may (the user can also write an own answer).
-        val askBeforeWeb = "ask_user" in enabledNames
+        val askBeforeWeb = settings.toolsAskUserEnabled && "ask_user" in enabledNames
         var askedThisTurn = false
         var webDenied = false
         /** null = the web may be used; [WEB_NO] = the user said no (or dismissed); else the user's own answer. */

@@ -376,7 +376,7 @@ fun ChatInputBar(
                     Box {
                         ToggleIcon(
                             icon = Icons.Default.Build,
-                            on = toolsFilesEnabled || toolsCodeEnabled || toolsUtilitiesEnabled || toolsTermuxEnabled || toolsHelpEnabled || toolsWikiEnabled || toolsAskUserEnabled || toolsExternalEnabled || nativeUiEnabled,
+                            on = toolsFilesEnabled || toolsCodeEnabled || toolsUtilitiesEnabled || toolsTermuxEnabled || toolsHelpEnabled || toolsWikiEnabled || toolsExternalEnabled || nativeUiEnabled,
                             description = "Tool access",
                             onClick = { toolsMenu = true }
                         )
@@ -416,8 +416,9 @@ fun ChatInputBar(
                                 onCheckedChange = onToggleToolWiki
                             )
                             ToolToggleRow(
-                                label = com.bigmoe.onedge.core.t("Ask user"),
-                                hint = com.bigmoe.onedge.core.t("The model may ask you questions"),
+                                // The model may always ask back now; this switch decides whether it must ask before the web.
+                                label = com.bigmoe.onedge.core.t("Ask before the web"),
+                                hint = com.bigmoe.onedge.core.t("Asks you once before searching the web (asking back is always possible)"),
                                 checked = toolsAskUserEnabled,
                                 onCheckedChange = onToggleToolAskUser
                             )

@@ -27,6 +27,8 @@
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
     "Unload": "Entladen",
+    "Ask before the web": "Vor dem Web fragen",
+    "Asks you once before searching the web (asking back is always possible)": "Fragt dich einmal, bevor im Web gesucht wird (Rückfragen sind immer möglich)",
     "Open with": "Öffnen mit",
     "Copy the command, then paste it in Termux": "Befehl kopieren, dann in Termux einfügen",
     "Copy": "Kopieren",
