@@ -23,7 +23,8 @@ class PaletteTest {
 
     @Test
     fun pickerUsesACompactWarmLightAndDarkSelectionWithoutDroppingLegacyPresets() {
-        assertEquals(12, PalettePresets.featured.size)
+        assertEquals(13, PalettePresets.featured.size)
+        assertTrue(PalettePresets.featured.any { it.id == "synthwave" && it.dark })
         assertTrue(PalettePresets.featured.any { it.dark })
         assertTrue(PalettePresets.featured.any { !it.dark })
         assertTrue(PalettePresets.featured.any { it.id == "paper" })

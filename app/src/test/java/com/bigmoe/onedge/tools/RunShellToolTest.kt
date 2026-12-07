@@ -86,7 +86,7 @@ class RunShellToolTest {
         val p = ProcessBuilder("bash", "-c", RunShellTool.ENVIRONMENT_PROBE).start()
         val out = p.inputStream.bufferedReader().readText().trim()
         assertEquals(0, p.waitFor())
-        assertTrue(out, Regex("^arch \\S+, (Python [0-9.]+|python3 not installed), (pip \\S+|pip not installed), shell bash [0-9.]+$").matches(out))
+        assertTrue(out, Regex("^arch \\S+, (Python [0-9.]+|python3 not installed), (pip \\S+|pip not installed), shell bash [0-9.]+(; Python modules: .*)?$").matches(out))
     }
 
     @Test

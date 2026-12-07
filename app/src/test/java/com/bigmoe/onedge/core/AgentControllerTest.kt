@@ -285,8 +285,9 @@ class AgentControllerTest {
         e.fake.script.add(ScriptedTurn(tokens = listOf(call)))
         e.fake.script.add(ScriptedTurn(tokens = listOf("ok")))
         e.agent.runAgentLoop(req(s = EngineSettings(isWebSearchEnabled = false, webSearchMode = WebSearchMode.AUTO)), e.sink).toList()
+        // No tools in the chat: a call the model writes anyway is not run, and the answer ends there (no second round).
         assertTrue(e.tool.calls.isEmpty())
-        assertTrue(e.fake.calls[1].prompt.contains("tools are disabled"))
+        assertEquals(1, e.fake.calls.size)
         assertFalse(e.fake.calls[0].system.contains("<tool_call>"))
     }
 
