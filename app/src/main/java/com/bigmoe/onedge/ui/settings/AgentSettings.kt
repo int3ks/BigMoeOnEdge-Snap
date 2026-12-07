@@ -192,9 +192,14 @@ private fun CommandLine(context: Context, command: String, what: String) {
 // What an agent needs again and again, installed once, so the model does not spend rounds (and errors) on it.
 // apt-get, not pkg: pkg stops on "no mirror selected" and needs curl, which a half-done upgrade breaks
 // ("CANNOT LINK EXECUTABLE curl"); a full upgrade first repairs that. Non-interactive (keep new config files).
-// Termux packages where pip would have to compile (Pillow); pure-Python packages from pip, tried even when apt failed.
+// Termux packages where pip would have to compile (Pillow, lxml for python-docx), each on its own so one missing
+// name does not stop the rest; pip packages one by one for the same reason; at the end a line per module: ok / missing.
 internal const val AGENT_TOOLS_COMMAND =
     "export DEBIAN_FRONTEND=noninteractive; " +
-        "apt-get update && apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade && " +
-        "apt-get -y -o Dpkg::Options::=--force-confnew install python python-pip python-pillow git curl wget jq zip unzip; " +
-        "pip install fpdf2 requests beautifulsoup4 markdown openpyxl python-docx"
+        "apt-get update && apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade; " +
+        "for p in python python-pip python-pillow python-lxml git curl wget jq zip unzip; do " +
+        "apt-get -y -o Dpkg::Options::=--force-confnew install \$p >/dev/null 2>&1 || echo \"apt: \$p failed\"; done; " +
+        "for p in fpdf2 requests beautifulsoup4 markdown openpyxl python-docx; do " +
+        "pip install -q \$p >/dev/null 2>&1 || echo \"pip: \$p failed\"; done; " +
+        "for m in fpdf requests bs4 markdown openpyxl docx PIL; do " +
+        "python -c \"import \$m\" 2>/dev/null && echo \"\$m ok\" || echo \"\$m missing\"; done"

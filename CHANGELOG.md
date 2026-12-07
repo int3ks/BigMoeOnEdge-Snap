@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Install agent tools: lxml from Termux, one package at a time, a summary.** pip failed on python-docx, whose lxml it tried to compile ("libxml2 and libxslt development packages"), and that stopped all pip packages. Now lxml comes as Termux's `python-lxml`, each apt and pip package is installed on its own (one failure no longer stops the rest), and the output ends with one line per module: ok / missing.
+
 - **Test Termux says what is out of date.** It now also shows the Termux app's version (outdated below 0.118: install the current one from F-Droid or GitHub) and how many Termux packages have an update waiting; when some do, or curl is broken, it suggests "Install agent tools", which updates them first.
 
 - **Install agent tools works on an outdated Termux.** It used `pkg`, which stopped on "No mirror selected" and on a broken curl ("CANNOT LINK EXECUTABLE curl … SSL_set_quic_tls_early_data_enabled", a half-done upgrade). It now runs `apt-get update` and a non-interactive full upgrade first (which repairs curl), then installs the packages, and tries the pip part even when apt failed. The copy line for it is gone: the button does it; only what the app cannot do itself (storage, allow-external-apps, the optional link) stays to copy.
