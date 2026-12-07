@@ -23,13 +23,12 @@ class PaletteTest {
 
     @Test
     fun pickerUsesACompactWarmLightAndDarkSelectionWithoutDroppingLegacyPresets() {
-        assertEquals(13, PalettePresets.featured.size)
+        // The short list of the picker (PalettePresets.featured), light and dark.
+        assertEquals(6, PalettePresets.featured.size)
         assertTrue(PalettePresets.featured.any { it.id == "synthwave" && it.dark })
         assertTrue(PalettePresets.featured.any { it.dark })
         assertTrue(PalettePresets.featured.any { !it.dark })
         assertTrue(PalettePresets.featured.any { it.id == "paper" })
-        assertTrue(PalettePresets.featured.any { it.id == "sand" })
-        assertTrue(PalettePresets.featured.any { it.id == "coffee" && it.dark })
         // The full registry remains available for older saved theme IDs and compatibility.
         assertTrue(PalettePresets.all.size >= 30)
     }

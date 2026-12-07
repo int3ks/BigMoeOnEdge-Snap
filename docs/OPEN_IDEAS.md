@@ -11,7 +11,7 @@ Moved out of CLAUDE.md to save tokens (state 2026-11-11).
   `bmoe/expert-ready-hook-0411`. Plus 0.6.5 was merged by a 3-way merge per file (base 0.6.0); not taken: AutoSaveStore
   per-model saves, response_format/JSON schema, nativeTelemetry.
 * Unit tests: the APK workflow only assembles. `.github/workflows/unit-tests.yml` runs `testDebugUnitTest` on demand
-  (REST dispatch, like release.yml). State 2026-11-08: 455 tests, 31 fail, all of them already failing before the
+  (REST dispatch, like release.yml). State 2026-12-07: 481 tests, 28 fail (PaletteTest, RunShellTool probe and toolsDisabled updated to current behaviour). State 2026-11-08: 455 tests, 31 fail, all of them already failing before the
   Plus 0.6.5 port (every AgentControllerTest: IllegalArgumentException in `env()` → `loadModel`; plus DeviceTunerTest,
   LoadConfigTest defaults/index/csv, Artifact*, ToolProtocol smart quotes, WebSearch empty query, PaletteTest).
   Tests needing an HTTP server use `testutil/HttpServer.kt` (the JDK's com.sun server is not on the Android classpath).
