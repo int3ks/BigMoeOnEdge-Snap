@@ -36,7 +36,12 @@ data class GgufSummary(
     /** Number of tensor descriptors in this shard's GGUF header (tensor bytes are not read). */
     val tensorCount: Long = 0L,
     /** Optional total tensor count across all shards, when the file provides it. */
-    val splitTensorCount: Long? = null
+    val splitTensorCount: Long? = null,
+    /**
+     * `<arch>.nextn_predict_layers`: the model's own MTP head (layers), 0 = none. The same key the engine checks before
+     * it drafts with the embedded head (llama_model_n_layer_nextn).
+     */
+    val nextnLayers: Int = 0
 )
 
 /**
@@ -188,6 +193,7 @@ object GgufInspector {
         // Read only a small set of identity/shape fields. This does not load tensor data and helps catch
         // similarly named shards that came from different model exports.
         val identity = LinkedHashMap<String, String>()
+        val nextn = LinkedHashMap<String, Long>()
         for (i in 0 until kvCount) {
             val key = readString(s, MAX_KEY_BYTES)
             val type = u32(s).toInt()
@@ -205,6 +211,7 @@ object GgufInspector {
                     experts[key] = value
                     identity[key] = value.toString()
                 }
+                key.endsWith(".nextn_predict_layers") && isInteger(type) -> nextn[key] = readInteger(s, type)
                 isIdentityIntegerKey(key) && type == T_BOOL -> identity[key] = s.readUnsignedByte().toString()
                 isIdentityIntegerKey(key) && isInteger(type) -> identity[key] = readInteger(s, type).toString()
                 else -> skipValue(s, type)
@@ -227,7 +234,8 @@ object GgufInspector {
             if (offset < 0L) throw IOException("invalid tensor data offset")
         }
         val count = (experts["$arch.expert_count"] ?: experts.values.maxOrNull() ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        return GgufSummary(arch, count, if (count >= 2) ModelKind.MOE else ModelKind.DENSE, splitNo, splitCount, identity.toMap(), tensorCount, splitTensorCount)
+        val nextnLayers = (nextn["$arch.nextn_predict_layers"] ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        return GgufSummary(arch, count, if (count >= 2) ModelKind.MOE else ModelKind.DENSE, splitNo, splitCount, identity.toMap(), tensorCount, splitTensorCount, nextnLayers)
     }
 
     private fun isInteger(type: Int) = type in intArrayOf(T_UINT8, T_INT8, T_UINT16, T_INT16, T_UINT32, T_INT32, T_UINT64, T_INT64)

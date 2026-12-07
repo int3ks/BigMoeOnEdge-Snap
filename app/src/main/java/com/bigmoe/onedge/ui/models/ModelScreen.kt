@@ -811,17 +811,30 @@ private fun ModelStatusSection(
                     Text("Load failed", color = MaterialTheme.colorScheme.error)
                     Text(engine.message, style = MaterialTheme.typography.bodySmall)
                     // A fresh process clears what a failed or earlier load may have left (NPU mappings, native state),
-                    // like "Force stop"; the model then loads again by itself.
-                    engine.path?.let { failedPath ->
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        OutlinedButton(onClick = { com.bigmoe.onedge.core.AppRestart.restartAndLoad(ctx, failedPath) }) {
-                            Text("Restart app and load again")
+                    // like "Force stop". Nothing loads by itself afterwards: the user loads the model again.
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    com.bigmoe.onedge.ui.common.Tip("Ends and restarts the app, like Force stop, so the NPU is clean again. Load the model yourself afterwards.") {
+                        OutlinedButton(onClick = { com.bigmoe.onedge.core.AppRestart.restart(ctx) }) {
+                            Text(com.bigmoe.onedge.core.t("Restart app"))
                         }
                     }
                 }
                 is EngineState.Ready -> {
                     val info = engine.info
-                    info.draftModelPath?.let { Text("Separate MTP draft: ${it.substringAfterLast('/')}", style = MaterialTheme.typography.bodySmall) }
+                    // What this load really runs: info.config is the configuration after every fallback (a failed drafter
+                    // turns speculation off, and the engine refuses MTP on a model without a head and with no drafter).
+                    Text(
+                        when (info.config.spec) {
+                            com.bigmoe.onedge.core.SpecSource.MTP -> info.draftModelPath?.let {
+                                com.bigmoe.onedge.core.t("Guess ahead: MTP active • drafter {0}", it.substringAfterLast('/'))
+                            } ?: com.bigmoe.onedge.core.t("Guess ahead: MTP active • the model's own head")
+                            com.bigmoe.onedge.core.SpecSource.NGRAM -> com.bigmoe.onedge.core.t("Guess ahead: N-gram active")
+                            com.bigmoe.onedge.core.SpecSource.OFF ->
+                                if (info.requested.config?.spec == com.bigmoe.onedge.core.SpecSource.MTP) com.bigmoe.onedge.core.t("Guess ahead: off (MTP could not be used, see the warning)")
+                                else com.bigmoe.onedge.core.t("Guess ahead: off")
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     info.lora?.let {
                         Text(
                             "LoRA adapter: ${it.path.substringAfterLast('/')} • strength " + String.format(java.util.Locale.US, "%.2f", it.scale),
@@ -1016,8 +1029,15 @@ private fun ModelRow(
                     { ContextRow(nCtx, settings.contextLength, loadedNCtx, onContext) },
                     tiles = true
                 )
+                // The model's own MTP head, read once from the GGUF header (no weights) when the card opens.
+                val mtpHead by androidx.compose.runtime.produceState<Int?>(null, model.path) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.bigmoe.onedge.core.GgufInspector.inspect(java.io.File(model.path)) }.getOrNull()
+                            ?.takeIf { it.kind != com.bigmoe.onedge.core.ModelKind.UNKNOWN }?.nextnLayers
+                    }
+                }
                 com.bigmoe.onedge.ui.settings.SideBySide(
-                    { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft) },
+                    { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft, mtpHead) },
                     { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
                     { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
                     tiles = true,

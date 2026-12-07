@@ -356,7 +356,10 @@ class EngineController(
                 // A quantized KV cache the backend cannot run (no flash attention for this model/device) must not brick the
                 // model: load it with the default F16 cache and say so.
                 val cancelled = { error == LOAD_CANCELLED }
-                if (error != null && !cancelled() && activeConfig.kvCacheType != KvCacheType.F16) {
+                // An NPU memory failure is not fixed by any fallback below: each would read the whole model again and fail
+                // on the same NPU session, hiding nothing but costing minutes. Report the first error as it is.
+                val npuStuck = ModelFamilies.isNpuMemoryError(error)
+                if (error != null && !cancelled() && !npuStuck && activeConfig.kvCacheType != KvCacheType.F16) {
                     val f16 = activeConfig.copy(kvCacheType = KvCacheType.F16)
                     val withF16 = try {
                         backend.load(modelPath, f16, csv, mmprojPath, activeDraftPath, activeLora)
@@ -372,7 +375,7 @@ class EngineController(
 
                 // A LoRA adapter made for another model must not brick the model either: load it without the adapter
                 // and say so, rather than claiming the adapter is active.
-                if (error != null && !cancelled() && activeLora != null) {
+                if (error != null && !cancelled() && !npuStuck && activeLora != null) {
                     val withoutLora = try {
                         backend.load(modelPath, activeConfig, csv, mmprojPath, activeDraftPath, null)
                     } catch (e: Throwable) {
@@ -388,7 +391,7 @@ class EngineController(
 
                 // A broken/mismatched sidecar must not brick the target model. Retry a plain decode and
                 // surface the failure rather than claiming MTP is active.
-                if (error != null && !cancelled() && wantsSeparateDraft) {
+                if (error != null && !cancelled() && !npuStuck && wantsSeparateDraft) {
                     val draftError = error
                     val plainConfig = activeConfig.copy(spec = SpecSource.OFF)
                     val plainError = try {

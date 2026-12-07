@@ -2,6 +2,10 @@
 
 ## Snap fork
 
+- **NPU memory failure (`fastrpc_mmap failed`): no more silent second load, restart without loading.** A load that failed because the NPU could not map memory was retried at once with an F16 KV cache, without LoRA, drafter or projector — each retry read the whole model again ("loads twice by itself") and failed on the same NPU session. Those fallbacks are skipped for NPU memory errors (`ModelFamilies.isNpuMemoryError`), so the first error is the one shown. "Restart app and load again" became **Restart app** (`AppRestart.restart`): a fresh process like Force stop, nothing loads afterwards. The chat banner offers it too for this error, and its error text opens in full on a tap (was cut at 160 characters).
+
+- **MTP head shown on the model card; guess-ahead state after a load.** The card reads `<arch>.nextn_predict_layers` from the GGUF header (`GgufInspector.nextnLayers`, the key the engine checks) and says whether the model has its own MTP head (MTP then needs no drafter; an attached drafter is used instead of it). The loaded model's status says what really runs: MTP with its own head or with the drafter, N-gram, or off (also when MTP was asked for but fell back).
+
 - **request_tools asks in the chat.** Instead of a confirmation dialog (which Approval "allow everything" skipped, so nothing was asked), the request now always comes as a question card like ask_user: "May I use termux for this task?" Yes / No (or an own answer). Yes grants the group until the answer is finished.
 
 - **Tools on request: one question per task.** When the model asks for a group ("May the AI use termux for this?") and the user allows it, that group's tools run without the per-call question until the answer is finished; the next task asks again. A tool of a group that is off gets "call request_tools with group … first" instead of a bare "not enabled".

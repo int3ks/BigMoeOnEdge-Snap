@@ -722,7 +722,7 @@ class ModelViewModel(
                 _uiState.update { it.copy(message = warning) }
             } else if (error == com.bigmoe.onedge.core.EngineController.LOAD_CANCELLED) {
                 _uiState.update { it.copy(message = "Load cancelled.") }
-            } else if (mmprojPath != null) {
+            } else if (mmprojPath != null && !com.bigmoe.onedge.core.ModelFamilies.isNpuMemoryError(error)) {
                 // The projector may be the problem (wrong model, damaged file): try again as a text-only model.
                 val textOnly = engineController.loadModel(path, s.toLoadConfig(), null, draftPath)
                 if (textOnly == null) {

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.core.ModelFile
 import com.bigmoe.onedge.core.SpecSource
+import com.bigmoe.onedge.core.t
 import com.bigmoe.onedge.data.local.datastore.EngineSettings
 import com.bigmoe.onedge.ui.settings.ChoiceSetting
 import com.bigmoe.onedge.ui.settings.Hint
@@ -48,7 +49,9 @@ internal fun DrafterRow(
     drafts: List<ModelFile>,
     attachedName: String?,
     onAttachDraft: (String?) -> Unit,
-    onPickDraft: () -> Unit
+    onPickDraft: () -> Unit,
+    /** Layers of the model's own MTP head from its GGUF header (0 = none); null while unread or unreadable. */
+    mtpHead: Int? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     val inUse = settings.spec == SpecSource.MTP
@@ -63,6 +66,16 @@ internal fun DrafterRow(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // Same test as the engine: with MTP and no drafter it drafts with this head, or refuses the load without one.
+            if (mtpHead != null) Text(
+                when {
+                    mtpHead > 0 && attachedName != null -> t("Own MTP head: yes • the attached drafter is used instead")
+                    mtpHead > 0 -> t("Own MTP head: yes • MTP needs no drafter")
+                    else -> t("Own MTP head: none • MTP needs a drafter")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (mtpHead > 0 || attachedName != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary
             )
         }
         Box {

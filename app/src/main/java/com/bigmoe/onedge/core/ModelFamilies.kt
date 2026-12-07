@@ -45,10 +45,21 @@ object ModelFamilies {
      * Turns the loader's raw failure into something readable. Errors that are not about an unknown architecture are
      * returned unchanged.
      */
+    /**
+     * The NPU (FastRPC) could not map or allocate memory. A retry with another KV cache, without LoRA, drafter or projector
+     * changes nothing about that and only lands on the same NPU session again; a fresh process (Restart app) clears it.
+     */
+    fun isNpuMemoryError(error: String?): Boolean {
+        if (error == null) return false
+        return error.contains("fastrpc_mmap", ignoreCase = true) || error.contains("rpcmem_alloc", ignoreCase = true) ||
+            (error.contains("fastrpc", ignoreCase = true) && error.contains("mmap", ignoreCase = true))
+    }
+
     fun explainLoadError(error: String): String {
-        if (error.contains("fastrpc_mmap", ignoreCase = true) || error.contains("fastrpc", ignoreCase = true) && error.contains("mmap", ignoreCase = true)) {
-            return error + "\n\nThe NPU (Hexagon) could not map enough memory for this model. Turn off NPU prefill for it in Settings, " +
-                "or lower the context size (the NPU also holds the model's context state), or use a smaller quantisation."
+        if (isNpuMemoryError(error)) {
+            return error + "\n\nThe NPU (Hexagon) could not map enough memory for this model. If the model loaded with the NPU " +
+                "before, restart the app (what a failed load left on the NPU is cleared only then). Otherwise turn off NPU " +
+                "prefill for it, lower the context size (the NPU also holds the model's context state), or use a smaller quantisation."
         }
         val arch = unknownArchitectureIn(error) ?: return error
         val a = arch.lowercase()

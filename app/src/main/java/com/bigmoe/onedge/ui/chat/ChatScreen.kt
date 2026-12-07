@@ -774,11 +774,22 @@ private fun EngineBanner(state: EngineState, onOpenModels: () -> Unit) {
             onAction = {},
             showSpinner = true
         )
-        is EngineState.Failed -> BannerRow(
-            text = "Model failed to load: ${state.message.take(160)}",
-            action = "Models",
-            onAction = onOpenModels
-        )
+        is EngineState.Failed -> {
+            // Tap the text for the whole message; short by default so the chat keeps its room.
+            var full by remember(state) { mutableStateOf(false) }
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val long = state.message.length > 160
+            BannerRow(
+                text = t("Model failed to load: {0}", if (full || !long) state.message else state.message.take(160) + " …"),
+                action = t("Models"),
+                onAction = onOpenModels,
+                onTextClick = if (long) ({ full = !full }) else null,
+                // What a failed NPU load leaves behind is cleared only by a fresh process (like Force stop).
+                extraAction = if (com.bigmoe.onedge.core.ModelFamilies.isNpuMemoryError(state.message)) t("Restart app") else null,
+                extraTip = "Ends and restarts the app, like Force stop, so the NPU is clean again. Load the model yourself afterwards.",
+                onExtraAction = { com.bigmoe.onedge.core.AppRestart.restart(ctx) }
+            )
+        }
         EngineState.Unloaded -> BannerRow(
             text = "No model loaded • Tap the model icon in the top-right to load one.",
             action = null,
@@ -792,7 +803,11 @@ private fun BannerRow(
     text: String,
     action: String?,
     onAction: () -> Unit,
-    showSpinner: Boolean = false
+    showSpinner: Boolean = false,
+    onTextClick: (() -> Unit)? = null,
+    extraAction: String? = null,
+    extraTip: String = "",
+    onExtraAction: () -> Unit = {}
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -810,8 +825,9 @@ private fun BannerRow(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).then(if (onTextClick != null) Modifier.clickable(onClick = onTextClick) else Modifier)
             )
+            if (extraAction != null) com.bigmoe.onedge.ui.common.Tip(extraTip) { TextButton(onClick = onExtraAction) { Text(extraAction) } }
             if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
     }
