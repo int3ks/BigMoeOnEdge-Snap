@@ -57,15 +57,24 @@ class AppViewModelFactory(
                 termuxTest = {
                     val tool = container.toolManager.getTool("run_shell")
                     if (tool == null) "run_shell is not registered." else try {
+                        // Also counts the packages with an update waiting: a half-done upgrade breaks curl and pkg.
                         val out = tool.execute(
                             org.json.JSONObject()
-                                .put("command", "echo \"Termux answers from: \$(pwd)\"; uname -m; command -v python >/dev/null && python --version || echo 'Python is not installed yet (the agent can run: pkg install -y python)'")
-                                .put("timeout_seconds", 30)
+                                .put("command", "echo \"Termux answers from: \$(pwd)\"; uname -m; command -v python >/dev/null && python --version || echo 'Python is not installed yet'; " +
+                                    "echo \"Packages with an update waiting: \$(apt list --upgradable 2>/dev/null | grep -c upgradable)\"")
+                                .put("timeout_seconds", 60)
                         )
+                        val waiting = Regex("Packages with an update waiting: (\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                        val app = container.termuxBridge.termuxVersion()
+                        val notes = buildList {
+                            if (app != null) add("Termux app $app" + if (isOlderThan(app, "0.118.0")) ": outdated, install the current one from F-Droid or GitHub (not Google Play)." else ".")
+                            if (waiting > 0 || out.contains("CANNOT LINK EXECUTABLE")) add("Termux's packages are out of date ($waiting waiting): tap \"Install agent tools\", it updates them first.")
+                        }
                         // Also refreshes what the agent is told about Termux (system prompt).
                         val root = container.workspace.rootDir.takeIf { container.workspaceLocation.isShared(it) }
                         val env = if (root != null) (tool as? com.bigmoe.onedge.tools.RunShellTool)?.refreshEnvironment(root, force = true) else null
-                        if (env != null) "$out\n\nThe agent is told: $env" else out
+                        val shown = if (notes.isEmpty()) out else out + "\n\n" + notes.joinToString("\n")
+                        if (env != null) "$shown\n\nThe agent is told: $env" else shown
                     } catch (e: com.bigmoe.onedge.tools.ToolInputException) {
                         "Error: ${e.message}"
                     }
@@ -94,4 +103,17 @@ class AppViewModelFactory(
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }
+}
+
+
+/** True when version [v] ("0.118.3", "0.119.0-beta.1") is lower than [min], compared number by number. */
+private fun isOlderThan(v: String, min: String): Boolean {
+    val a = Regex("\\d+").findAll(v).map { it.value.toInt() }.toList()
+    val b = Regex("\\d+").findAll(min).map { it.value.toInt() }.toList()
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val x = a.getOrElse(i) { 0 }
+        val y = b.getOrElse(i) { 0 }
+        if (x != y) return x < y
+    }
+    return false
 }

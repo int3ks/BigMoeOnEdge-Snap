@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Test Termux says what is out of date.** It now also shows the Termux app's version (outdated below 0.118: install the current one from F-Droid or GitHub) and how many Termux packages have an update waiting; when some do, or curl is broken, it suggests "Install agent tools", which updates them first.
+
 - **Install agent tools works on an outdated Termux.** It used `pkg`, which stopped on "No mirror selected" and on a broken curl ("CANNOT LINK EXECUTABLE curl … SSL_set_quic_tls_early_data_enabled", a half-done upgrade). It now runs `apt-get update` and a non-interactive full upgrade first (which repairs curl), then installs the packages, and tries the pip part even when apt failed. The copy line for it is gone: the button does it; only what the app cannot do itself (storage, allow-external-apps, the optional link) stays to copy.
 
 - **Termux: files land in Chat files, agent tools in one go.** Files a Termux command creates or changes in the workspace (a PDF, say) now show up in the chat's files, like those of the file tools (a before/after look at the workspace, hidden folders left out). Settings → Agent → Termux: every setup line has a copy button, a new line installs what an agent keeps needing (python, pip, Pillow, git, curl, wget, jq, zip / fpdf2, requests, beautifulsoup4, markdown, openpyxl, python-docx), and once Termux takes commands the **Install agent tools** button runs it from the app. The "Run in Termux?" dialog says where to stop being asked (Settings → Agent → Approval).

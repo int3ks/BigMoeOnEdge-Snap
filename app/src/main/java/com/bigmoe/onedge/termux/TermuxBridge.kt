@@ -61,6 +61,10 @@ object TermuxApi {
 class TermuxBridge(context: Context) : ShellBackend {
     private val appContext = context.applicationContext
 
+    /** The installed Termux app's version name, or null when it is not installed (or not visible). */
+    fun termuxVersion(): String? =
+        runCatching { appContext.packageManager.getPackageInfo("com.termux", 0).versionName }.getOrNull()
+
     @Suppress("DEPRECATION")
     override fun isInstalled(): Boolean = try {
         appContext.packageManager.getPackageInfo(TermuxApi.PACKAGE, 0)
