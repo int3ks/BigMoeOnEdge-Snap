@@ -57,7 +57,8 @@ class FileViewModel(
                 try {
                     val f = workspace.resolve(norm)
                     val bytes = workspace.readBytes(norm, 8_000_000)
-                    val binary = FileKinds.looksBinary(bytes)
+                    // A PDF starts with readable text, so the byte check alone took it for text (and showed its source).
+                    val binary = FileKinds.looksBinary(bytes) || FileKinds.opensExternally(norm)
                     FileUiState(
                         path = norm,
                         language = FileKinds.languageFor(norm),
