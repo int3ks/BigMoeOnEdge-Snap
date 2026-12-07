@@ -127,9 +127,6 @@ internal fun AgentAndTermuxSection(settings: EngineSettings, viewModel: Settings
     CommandLine(context, "termux-setup-storage", "lets Termux use shared storage, and so the workspace")
     CommandLine(context, TermuxApi.ALLOW_EXTERNAL_APPS_COMMAND, "allows other apps (this one) to send commands")
     CommandLine(context, "ln -s ~/storage/shared/BigMoe/workspace ~/bigmoe", "optional: the workspace as ~/bigmoe")
-    // What an agent needs again and again, installed once, so the model does not spend rounds (and errors) on it.
-    // Termux packages where pip would have to compile (Pillow), pure-Python packages from pip.
-    CommandLine(context, AGENT_TOOLS_COMMAND, "optional, recommended: Python and what the AI often needs (PDF, Word/Excel, web, images, archives)")
 
     Spacer(Modifier.height(8.dp))
     val idle = testResult != "Running…" && testResult?.startsWith("Installing") != true
@@ -192,6 +189,12 @@ private fun CommandLine(context: Context, command: String, what: String) {
 
 
 /** Settings → Agent → Termux: the one-line install of the tools an agent keeps needing. */
+// What an agent needs again and again, installed once, so the model does not spend rounds (and errors) on it.
+// apt-get, not pkg: pkg stops on "no mirror selected" and needs curl, which a half-done upgrade breaks
+// ("CANNOT LINK EXECUTABLE curl"); a full upgrade first repairs that. Non-interactive (keep new config files).
+// Termux packages where pip would have to compile (Pillow); pure-Python packages from pip, tried even when apt failed.
 internal const val AGENT_TOOLS_COMMAND =
-    "pkg update -y && pkg install -y python python-pip python-pillow git curl wget jq zip unzip && " +
+    "export DEBIAN_FRONTEND=noninteractive; " +
+        "apt-get update && apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade && " +
+        "apt-get -y -o Dpkg::Options::=--force-confnew install python python-pip python-pillow git curl wget jq zip unzip; " +
         "pip install fpdf2 requests beautifulsoup4 markdown openpyxl python-docx"

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Install agent tools works on an outdated Termux.** It used `pkg`, which stopped on "No mirror selected" and on a broken curl ("CANNOT LINK EXECUTABLE curl … SSL_set_quic_tls_early_data_enabled", a half-done upgrade). It now runs `apt-get update` and a non-interactive full upgrade first (which repairs curl), then installs the packages, and tries the pip part even when apt failed. The copy line for it is gone: the button does it; only what the app cannot do itself (storage, allow-external-apps, the optional link) stays to copy.
+
 - **Termux: files land in Chat files, agent tools in one go.** Files a Termux command creates or changes in the workspace (a PDF, say) now show up in the chat's files, like those of the file tools (a before/after look at the workspace, hidden folders left out). Settings → Agent → Termux: every setup line has a copy button, a new line installs what an agent keeps needing (python, pip, Pillow, git, curl, wget, jq, zip / fpdf2, requests, beautifulsoup4, markdown, openpyxl, python-docx), and once Termux takes commands the **Install agent tools** button runs it from the app. The "Run in Termux?" dialog says where to stop being asked (Settings → Agent → Approval).
 
 - **app_help is sparing with the context.** It returned the 4 best passages of up to 1800 characters each (about 2,400 characters per call, often several calls per answer). Now at most 3, only those scoring at least half as well as the best, each cut to the 600-character window around the query's words (about 1,000 characters per call). `tools/HelpTool.kt`.
