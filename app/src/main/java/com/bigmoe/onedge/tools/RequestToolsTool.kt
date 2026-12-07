@@ -1,5 +1,6 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
 import org.json.JSONObject
 
 /**
@@ -30,7 +31,11 @@ object ToolGroups {
         toolResults.flatMap { r -> GRANTED.findAll(r).map { it.groupValues[1] }.toList() }.filter { it in GROUPS }.toSet()
 }
 
-class RequestToolsTool(private val manager: ToolManager) : Tool {
+class RequestToolsTool(
+    private val manager: ToolManager,
+    /** The chat's question card (as ask_user uses it); null = no chat screen to ask on. */
+    private val questions: () -> UserQuestionHandler? = { null }
+) : Tool {
     override val name = "request_tools"
     override val category = ToolCategory.UTILITIES
     override val description =
@@ -44,24 +49,32 @@ class RequestToolsTool(private val manager: ToolManager) : Tool {
 
     override fun describe(arguments: JSONObject) = "Asking for tools: ${arguments.optString("group")}"
 
-    override fun confirmation(arguments: JSONObject): ConfirmationRequest? {
-        val group = arguments.optString("group").trim().lowercase()
-        val what = ToolGroups.GROUPS[group]?.first ?: return null
-        return ConfirmationRequest(
-            title = "May the AI use $group for this?",
-            message = "For this task it wants the \"$group\" tools ($what). Allowed, they run without asking again " +
-                "until this answer is finished.\n\n" +
-                "To allow such requests without asking: Settings → Agent → Approval → \"Allow everything without asking\".",
-            confirmLabel = "Allow"
-        )
-    }
+    /** The user may take as long as they like to answer. */
+    override fun timeoutMs(arguments: JSONObject): Long = 24L * 3600L * 1000L
 
+    /**
+     * Always asked in the chat, as an ask_user question (also with Approval "allow everything"): the user wants to be
+     * asked once whether a task may use these tools. Allowed, they then run without the per-call question until the
+     * answer is finished.
+     */
     override suspend fun execute(arguments: JSONObject): String {
         val group = arguments.optString("group").trim().lowercase()
         val names = ToolGroups.GROUPS[group]?.second?.intersect(manager.toolNames())
         if (names.isNullOrEmpty()) throw ToolInputException(
             "unknown group \"$group\"; groups: ${ToolGroups.GROUPS.keys.joinToString(", ")}"
         )
+        val ask = questions() ?: return "Error: there is no chat screen to ask the user on. Do the task without these tools."
+        val yes = t("Yes")
+        val no = t("No")
+        val what = ToolGroups.GROUPS.getValue(group).first
+        val answer = ask.ask(UserQuestion(t("May I use {0} for this task? ({1})", group, what), listOf(yes, no)))
+        if (answer == null || answer.trim().equals(no, ignoreCase = true)) {
+            return "The user did not allow the $group tools" + (if (answer == null) "" else "") +
+                ". Do the task without them, or tell the user what you would need them for."
+        }
+        if (!answer.trim().equals(yes, ignoreCase = true)) {
+            return "The user did not allow the $group tools and answered: $answer"
+        }
         return ToolGroups.GRANTED_PREFIX + group + " (until this answer is finished).\n" + manager.getToolsDescriptionPrompt(names, withRules = false)
     }
 }

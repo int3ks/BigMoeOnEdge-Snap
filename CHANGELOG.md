@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **request_tools asks in the chat.** Instead of a confirmation dialog (which Approval "allow everything" skipped, so nothing was asked), the request now always comes as a question card like ask_user: "May I use termux for this task?" Yes / No (or an own answer). Yes grants the group until the answer is finished.
+
 - **Tools on request: one question per task.** When the model asks for a group ("May the AI use termux for this?") and the user allows it, that group's tools run without the per-call question until the answer is finished; the next task asks again. A tool of a group that is off gets "call request_tools with group … first" instead of a bare "not enabled".
 
 - **ask_user always available.** Asking back costs a few tokens and avoids wrong work, so the model can always ask the user; the chat's former "Ask user" switch is now "Ask before the web" (asks once before searching the web) and no longer lights the tools button on its own.

@@ -204,7 +204,7 @@ class AppContainer(private val context: Context) {
             registerTool(ImageSearchTool())
             registerWebPageTools(this)
             registerFileTools(this, workspace, artifactRepository)
-            registerTool(com.bigmoe.onedge.tools.RequestToolsTool(this))
+            registerTool(com.bigmoe.onedge.tools.RequestToolsTool(this) { questionHandler })
             registerCodeTools(this, workspace, javaScriptRunner)
             registerUtilityTools(this, AndroidDeviceInfo(context.applicationContext))
             registerTool(com.bigmoe.onedge.tools.WikiSearchTool(com.bigmoe.onedge.tools.WikiIndex.shared(context)))
