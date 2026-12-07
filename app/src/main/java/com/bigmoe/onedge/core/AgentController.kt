@@ -176,10 +176,9 @@ class AgentController(
         // whether the web needs a yes first, see askBeforeWeb).
         val promptNames = (if (requestable) switchedOn + "request_tools" else switchedOn) +
             (if ("ask_user" in registered) setOf("ask_user") else emptySet())
-        val granted = ToolGroups.grantedIn(request.history.filter { it.role == MessageRole.TOOL }.map { it.content })
-        val enabledNames = HashSet(promptNames).apply {
-            granted.forEach { g -> addAll(ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)) }
-        }
+        val enabledNames = HashSet(promptNames)
+        // Tools granted through request_tools during this answer: they run without the per-call question.
+        val grantedNow = HashSet<String>()
         val toolsEnabled = enabledNames.isNotEmpty()
         (toolManager.getTool("web_search") as? WebSearchTool)?.let {
             it.braveApiKey = settings.braveApiKey
@@ -619,12 +618,21 @@ class AgentController(
                         val out = toolManager.executeToolCall(name, args, toolCtx)
                         // Granted: its tools can be called from the next round on (the grammar learns their names).
                         ToolGroups.grantedIn(listOf("[request_tools]\n" + out.substringAfter("[request_tools]").trimStart()))
-                            .forEach { g -> enabledNames.addAll(ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)) }
+                            .forEach { g ->
+                                val names = ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)
+                                enabledNames.addAll(names)
+                                grantedNow.addAll(names)
+                            }
                         toolGrammar = grammarFor(enabledNames)
                         out
                     }
-                    name in enabledNames -> toolManager.executeToolCall(name, args, toolCtx)
+                    name in enabledNames -> toolManager.executeToolCall(name, args, toolCtx, preApproved = name in grantedNow)
                     !toolsEnabled -> "Error: tools are disabled. Answer without them."
+                    // A tool of a group that is off (perhaps granted for an earlier task): ask for it again.
+                    "request_tools" in enabledNames && ToolGroups.GROUPS.any { name in it.value.second } -> {
+                        val g = ToolGroups.GROUPS.entries.first { name in it.value.second }.key
+                        "Error: '$name' needs the $g tools: call request_tools with group \"$g\" first."
+                    }
                     else -> "Error: tool '$name' is not enabled. Enabled tools: ${enabledNames.sorted().joinToString(", ")}."
                 }
             }

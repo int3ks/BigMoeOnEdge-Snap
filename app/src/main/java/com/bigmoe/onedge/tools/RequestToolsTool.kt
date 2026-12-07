@@ -7,7 +7,8 @@ import org.json.JSONObject
  * names the other groups. When a task needs one of them the model asks; the user allows it (or Settings → Agent →
  * Approval allows everything), and the group's descriptions come back as this tool's result, at the end of the
  * context. So the system prompt (the engine's cached prefix) never changes, and a chat without tools stays small.
- * A grant holds for the rest of the chat: it is read back from this tool's results in the history ("Granted: x").
+ * A grant holds until the answer it was asked for is finished (the user said so: "until the PDF is done"); its tools
+ * then run without the per-call question. A later task asks again.
  */
 object ToolGroups {
     /** Group name -> (what it is for, its tools). The order is the one shown to the model. */
@@ -47,8 +48,9 @@ class RequestToolsTool(private val manager: ToolManager) : Tool {
         val group = arguments.optString("group").trim().lowercase()
         val what = ToolGroups.GROUPS[group]?.first ?: return null
         return ConfirmationRequest(
-            title = "Allow more tools?",
-            message = "The AI asks for the \"$group\" tools ($what) for this chat.\n\n" +
+            title = "May the AI use $group for this?",
+            message = "For this task it wants the \"$group\" tools ($what). Allowed, they run without asking again " +
+                "until this answer is finished.\n\n" +
                 "To allow such requests without asking: Settings → Agent → Approval → \"Allow everything without asking\".",
             confirmLabel = "Allow"
         )
@@ -60,6 +62,6 @@ class RequestToolsTool(private val manager: ToolManager) : Tool {
         if (names.isNullOrEmpty()) throw ToolInputException(
             "unknown group \"$group\"; groups: ${ToolGroups.GROUPS.keys.joinToString(", ")}"
         )
-        return ToolGroups.GRANTED_PREFIX + group + " (for this chat).\n" + manager.getToolsDescriptionPrompt(names, withRules = false)
+        return ToolGroups.GRANTED_PREFIX + group + " (until this answer is finished).\n" + manager.getToolsDescriptionPrompt(names, withRules = false)
     }
 }

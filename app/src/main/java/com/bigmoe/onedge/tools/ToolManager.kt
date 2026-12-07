@@ -240,7 +240,9 @@ class ToolManager(
     suspend fun executeToolCall(
         toolName: String,
         argumentsJson: String,
-        ctx: ToolContext = ToolContext.NONE
+        ctx: ToolContext = ToolContext.NONE,
+        /** True when the user already allowed this tool for the task (a request_tools grant): no question per call. */
+        preApproved: Boolean = false
     ): String {
         val tool = registeredTools[toolName] ?: return "Error: Tool '$toolName' not found. " +
             "Available tools: ${registeredTools.keys.joinToString(", ")}."
@@ -250,7 +252,7 @@ class ToolManager(
             val args = if (argumentsJson.isBlank()) JSONObject() else JSONObject(argumentsJson)
 
             // 1. approval (outside the timeout: the user may take as long as they like)
-            val request = if (autoApprove) null else withContext(ioDispatcher) { tool.confirmation(args) }
+            val request = if (autoApprove || preApproved) null else withContext(ioDispatcher) { tool.confirmation(args) }
             if (request != null) {
                 val handler = confirmationHandler
                     ?: return "Error: this action needs the user's approval, but no approval screen is available."

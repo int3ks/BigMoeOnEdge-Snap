@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Tools on request: one question per task.** When the model asks for a group ("May the AI use termux for this?") and the user allows it, that group's tools run without the per-call question until the answer is finished; the next task asks again. A tool of a group that is off gets "call request_tools with group … first" instead of a bare "not enabled".
+
 - **ask_user always available.** Asking back costs a few tokens and avoids wrong work, so the model can always ask the user; the chat's former "Ask user" switch is now "Ask before the web" (asks once before searching the web) and no longer lights the tools button on its own.
 
 - **Tools on request.** The system prompt (read again whenever a chat has to be processed from the start) carried every switched-on tool's description, so even "how are you?" in a new chat meant minutes of prefill on a phone. Now a chat can leave tool groups off and still use them: the new `request_tools` tool names the groups that are off (files, termux, web, code, utilities, help, wiki); when a task needs one, the model asks, the user allows it (or Approval allows everything), and the group's descriptions come back as the tool's result at the end of the context. The system prompt never changes for that, so nothing is read again; a grant holds for the rest of the chat (read back from the history). `tools/RequestToolsTool.kt`, `AgentController`.
