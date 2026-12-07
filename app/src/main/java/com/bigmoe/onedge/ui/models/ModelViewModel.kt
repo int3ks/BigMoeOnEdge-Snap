@@ -669,14 +669,9 @@ class ModelViewModel(
             val advice = withContext(Dispatchers.IO) {
                 ModelManager.adviseLoad(File(path), totalRamBytes(), s.toLoadConfig())
             }
-            // The projector attached to this model (Models page). A model loaded with one before attachments existed
-            // keeps it: that choice becomes its attachment, once.
-            var projector = modelManager.mmprojForModel(path)
-            if (projector == null && s.lastModelPath == path && s.lastMmprojPath.isNotBlank() && File(s.lastMmprojPath).isFile) {
-                projector = s.lastMmprojPath
-                runCatching { modelManager.attachMmproj(path, projector) }
-                refresh()
-            }
+            // Only the projector attached to this model (Models page). The old migration from the last loaded projector
+            // (before attachments existed) re-attached a projector the user had just detached, and is gone.
+            val projector = modelManager.mmprojForModel(path)
             // Nothing to ask when the checks found nothing: load right away. Warnings or errors still show first.
             if (advice.canLoad && advice.errors.isEmpty() && advice.warnings.isEmpty()) {
                 _uiState.update { it.copy(message = null) }

@@ -320,7 +320,6 @@ class AppContainer(private val context: Context) {
                     com.bigmoe.onedge.core.CpuTopology.effective(s.cpuMaskPrefill)
                 )
                 val projector = modelManager.mmprojForModel(s.lastModelPath)
-                    ?: s.lastMmprojPath.takeIf { it.isNotBlank() && File(it).isFile }
                 // Passed whenever attached: the engine controller uses it only when the mode for this model is MTP.
                 val draftPath = modelManager.draftForModel(s.lastModelPath)
                 engineController.loadModel(s.lastModelPath, s.toLoadConfig(), projector, draftPath)
