@@ -522,6 +522,7 @@ private fun ThinkingBlock(
 ) {
     val liveElapsed = if (isStreaming) rememberElapsedSince(thinkingStartedAt) else null
     var isExpanded by remember(isStreaming) { mutableStateOf(isStreaming) }
+    val thinkingWord = if (isStreaming) rememberStatusWord(StatusWords.THINKING) else ""
 
     val thinkShape = RoundedCornerShape(14.dp)
     val thinkStyled = AppTheme.visualStyle != AppVisualStyle.SOLID
@@ -546,8 +547,8 @@ private fun ThinkingBlock(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = when {
-                        isStreaming && liveElapsed != null -> "Thinking… ${formatDuration(liveElapsed)}"
-                        isStreaming -> "Thinking…"
+                        isStreaming && liveElapsed != null -> "$thinkingWord ${formatDuration(liveElapsed)}"
+                        isStreaming -> thinkingWord
                         thinkingMs != null && thinkingMs > 0L -> "Thought for ${formatDuration(thinkingMs)}"
                         else -> "Thinking"
                     },

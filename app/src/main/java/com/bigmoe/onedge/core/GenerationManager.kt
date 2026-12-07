@@ -224,7 +224,7 @@ class GenerationManager(
                                         copy(
                                             toolMs = event.ms, phase = GenerationPhase.PROMPT,
                                             phaseStartedAt = System.currentTimeMillis(), toolNames = emptyList(),
-                                            liveStatus = "Reading the result…",
+                                            liveStatus = com.bigmoe.onedge.ui.chat.StatusWords.READING_RESULT,
                                             liveDetail = null, liveOutput = null, toolRunning = false, toolStartedAt = null,
                                             toolLimitMs = null, lastOutputAt = null, toolQuietMs = 0L, toolCancelling = false
                                         )

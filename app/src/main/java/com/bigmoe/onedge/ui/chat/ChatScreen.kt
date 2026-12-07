@@ -522,7 +522,7 @@ fun ChatScreen(
                               Column {
                                 if (uiState.liveText.isEmpty() && uiState.liveReasoning.isEmpty()) {
                                     LiveStatusRow(
-                                        uiState.liveStatus ?: "Reading…",
+                                        uiState.liveStatus,
                                         if (uiState.pendingConfirmation != null) null else if (uiState.toolRunning) formatToolTelemetry(uiState.toolElapsedMs, uiState.toolLimitMs, uiState.toolQuietMs) else formatStats(
                                             uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
                                             uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
@@ -870,7 +870,8 @@ private fun NoticeBar(text: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun LiveStatusRow(
-    text: String,
+    /** null = the prompt is being read; [StatusWords.READING_RESULT] = a tool result is: both show changing words. */
+    status: String?,
     telemetry: String? = null,
     detail: String? = null,
     onCancel: (() -> Unit)? = null,
@@ -888,14 +889,16 @@ private fun LiveStatusRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SlowBlinkDot()
+            val text = when (status) {
+                null -> rememberStatusWord(StatusWords.READING)
+                StatusWords.READING_RESULT -> rememberStatusWord(StatusWords.RESULT)
+                else -> status
+            }
             Text(
                 text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            if (!telemetry.isNullOrBlank()) {
-                Text("• $telemetry", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            }
             if (approval != null) {
                 androidx.compose.material3.Button(
                     onClick = { onApprove(true) },
@@ -915,6 +918,13 @@ private fun LiveStatusRow(
                     modifier = Modifier.height(30.dp)
                 ) { Text(if (cancelling) "Stopping…" else "Cancel", style = MaterialTheme.typography.labelMedium) }
             }
+        }
+        if (!telemetry.isNullOrBlank()) {
+            // Own line: in the status row a long telemetry took the whole width and squeezed the status to nothing.
+            Text(
+                telemetry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(start = 16.dp, top = 2.dp)
+            )
         }
         val mono = androidx.compose.ui.text.font.FontFamily.Monospace
         if (approval != null) {
