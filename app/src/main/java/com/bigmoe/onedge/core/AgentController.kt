@@ -17,6 +17,7 @@ import com.bigmoe.onedge.tools.WIKI_TOOL_NAMES
 import com.bigmoe.onedge.tools.ASK_USER_TOOL_NAMES
 import com.bigmoe.onedge.tools.TERMUX_TOOL_NAMES
 import com.bigmoe.onedge.tools.ToolContext
+import com.bigmoe.onedge.tools.ToolGroups
 import com.bigmoe.onedge.tools.ToolManager
 import com.bigmoe.onedge.tools.UTILITY_TOOL_NAMES
 import com.bigmoe.onedge.tools.WEB_PAGE_TOOL_NAMES
@@ -162,7 +163,20 @@ class AgentController(
         val searchOn = settings.isWebSearchEnabled && toolManager.getTool("web_search") != null
         val alwaysSearch = searchOn && settings.webSearchMode == WebSearchMode.ALWAYS
         toolManager.syncExternalTools(settings.externalToolsJson)
-        val enabledNames = enabledToolNames(settings, toolManager.toolNames(), toolManager.externalToolNames())
+        val registered = toolManager.toolNames()
+        val switchedOn = enabledToolNames(settings, registered, toolManager.externalToolNames())
+        // Tools on request (see ToolGroups): request_tools is offered while any group is not switched on. The system
+        // prompt names only the switched-on tools and request_tools, so it stays the same when a group is granted;
+        // granted groups (earlier in this chat, or during this answer) can be called on top.
+        val requestable = "request_tools" in registered && ToolGroups.GROUPS.values.any { (_, names) ->
+            val have = names.intersect(registered)
+            have.isNotEmpty() && !switchedOn.containsAll(have)
+        }
+        val promptNames = if (requestable) switchedOn + "request_tools" else switchedOn
+        val granted = ToolGroups.grantedIn(request.history.filter { it.role == MessageRole.TOOL }.map { it.content })
+        val enabledNames = HashSet(promptNames).apply {
+            granted.forEach { g -> addAll(ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)) }
+        }
         val toolsEnabled = enabledNames.isNotEmpty()
         (toolManager.getTool("web_search") as? WebSearchTool)?.let {
             it.braveApiKey = settings.braveApiKey
@@ -179,10 +193,11 @@ class AgentController(
         val maxToolRounds = settings.agentMaxSteps.coerceAtLeast(1)
         // Lazy tool-call grammar over the tools the model may call this turn (the engine decides per round whether
         // it applies: not when the model is expected to reason first).
-        val toolGrammar = if (settings.toolCallGrammar && toolsEnabled) {
-            com.bigmoe.onedge.parser.ToolGrammar.build(enabledNames, MAX_CALLS_PER_ROUND)
+        fun grammarFor(names: Set<String>) = if (settings.toolCallGrammar && toolsEnabled) {
+            com.bigmoe.onedge.parser.ToolGrammar.build(names, MAX_CALLS_PER_ROUND)
         } else ""
-        val toolPrompt = toolManager.getToolsDescriptionPrompt(enabledNames)
+        var toolGrammar = grammarFor(enabledNames)
+        val toolPrompt = toolManager.getToolsDescriptionPrompt(promptNames)
         // Automatic compaction: an earlier summary replaces the messages it covers (they stay in the database).
         val resolved = Compaction.resolve(request.history)
         var summary = resolved.summary
@@ -597,6 +612,14 @@ class AgentController(
                 if (name == "ask_user") askedThisTurn = true
                 live.trySend(AgentEvent.ToolStarted(name, args))
                 return when {
+                    name == "request_tools" && name in enabledNames -> {
+                        val out = toolManager.executeToolCall(name, args, toolCtx)
+                        // Granted: its tools can be called from the next round on (the grammar learns their names).
+                        ToolGroups.grantedIn(listOf("[request_tools]\n" + out.substringAfter("[request_tools]").trimStart()))
+                            .forEach { g -> enabledNames.addAll(ToolGroups.GROUPS[g]?.second.orEmpty().intersect(registered)) }
+                        toolGrammar = grammarFor(enabledNames)
+                        out
+                    }
                     name in enabledNames -> toolManager.executeToolCall(name, args, toolCtx)
                     !toolsEnabled -> "Error: tools are disabled. Answer without them."
                     else -> "Error: tool '$name' is not enabled. Enabled tools: ${enabledNames.sorted().joinToString(", ")}."

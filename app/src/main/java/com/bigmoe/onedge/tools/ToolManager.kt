@@ -111,10 +111,11 @@ class ToolManager(
      * Text appended to the system prompt: the tools in [names] (all when null), the call format and a few
      * rules. Empty when no tool is selected.
      */
-    fun getToolsDescriptionPrompt(names: Set<String>? = null): String {
+    /** [withRules] false: only the tools and their notes, for tools added during a chat (the rules are in the prompt). */
+    fun getToolsDescriptionPrompt(names: Set<String>? = null, withRules: Boolean = true): String {
         val selected = registeredTools.values.filter { names == null || it.name in names }
         if (selected.isEmpty()) return ""
-        val b = StringBuilder("You can call tools. Available tools:\n")
+        val b = StringBuilder(if (withRules) "You can call tools. Available tools:\n" else "Now available:\n")
         selected.forEach { tool ->
             b.append("- ${signature(tool)}: ${tool.description}\n")
             val props = tool.parametersSchema.optJSONObject("properties")
@@ -134,7 +135,7 @@ class ToolManager(
                 }
             }
         }
-        b.append(
+        if (withRules) b.append(
             "\nTo use a tool, reply with ONLY this and nothing else:\n" +
                 "<tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>\n" +
                 "The result comes back in a <tool_response> message; then continue. Rules: " +

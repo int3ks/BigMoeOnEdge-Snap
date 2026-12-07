@@ -11,6 +11,7 @@ December 2026
 • The vision projector is only in memory while an image is read (fixes low-memory kills on 12 GB phones).
 • Continue button for a run stopped before its answer: goes on with what it found, instead of starting over.
 • Termux: files a command makes show up in Chat files; one button installs Python and the usual agent tools.
+• Tools on request: leave tools off for a short prompt; the AI asks for them (e.g. Termux for a PDF) when it needs them.
 • Synthwave colour palette (as in HeadSpark and SamTweak).
 
 November 2026 (7.x)
