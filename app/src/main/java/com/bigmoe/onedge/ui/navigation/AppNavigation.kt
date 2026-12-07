@@ -111,6 +111,7 @@ fun AppNavigation(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val backStack by navController.currentBackStackEntryAsState()
     var chatHistoryPaneVisible by rememberSaveable { mutableStateOf(true) }
     val route = backStack?.destination?.route
@@ -287,7 +288,7 @@ fun AppNavigation(
                 WorkspaceScreen(
                     viewModel = fileViewModel,
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenFile = { path -> navController.navigate(Screen.File.createRoute(path)) }
+                    onOpenFile = { path -> com.bigmoe.onedge.ui.files.openFile(appContext, fileViewModel, path) { navController.navigate(Screen.File.createRoute(it)) } }
                 )
             }
             composable(
@@ -389,7 +390,7 @@ fun AppNavigation(
                                 onNavigateHome = { goTo(TopTab.CHATS) },
                                 onNavigateToModels = { goTo(TopTab.MODELS) },
                                 onNavigateToSettings = { goTo(TopTab.SETTINGS) },
-                                onOpenFile = { path -> navController.navigate(Screen.File.createRoute(path)) },
+                                onOpenFile = { path -> com.bigmoe.onedge.ui.files.openFile(appContext, fileViewModel, path) { navController.navigate(Screen.File.createRoute(it)) } },
                                 modelViewModel = modelViewModel,
                                 wideMode = true,
                                 historyPaneVisible = chatHistoryPaneVisible,
@@ -406,7 +407,7 @@ fun AppNavigation(
                             onNavigateHome = { goTo(TopTab.CHATS) },
                             onNavigateToModels = { goTo(TopTab.MODELS) },
                             onNavigateToSettings = { goTo(TopTab.SETTINGS) },
-                            onOpenFile = { path -> navController.navigate(Screen.File.createRoute(path)) },
+                            onOpenFile = { path -> com.bigmoe.onedge.ui.files.openFile(appContext, fileViewModel, path) { navController.navigate(Screen.File.createRoute(it)) } },
                             modelViewModel = modelViewModel
                         )
                     }

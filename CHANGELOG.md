@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Chat files open in the right app; fpdf2 hint.** Tapping a PDF, Word/Excel file, picture, audio, video or archive in Chat files (or the workspace) now opens Android's "Open with" chooser on the file where it is, instead of the app's text viewer (a PDF showed as odd characters there) or a save dialog; the viewer's binary page has an Open with button too. Text files still open in the app. The Termux note tells a model how to call fpdf2's multi_cell (new_x="LMARGIN", new_y="NEXT"): without it a second call fails with "Not enough horizontal space to render a single character".
+
 - **/tmp works in Termux commands.** Models write scratch files to /tmp (`cat > /tmp/mk.py <<'EOF'`, `python3 /tmp/mk.py`), which Termux cannot write ("Permission denied"). A /tmp path in a command now points at Termux's own temp folder (written out in full, so it also works inside a quoted here-document), and the Termux note in the system prompt says to save the user's files in the workspace and use $TMPDIR for scratch files.
 
 - **The agent knows the installed Python modules; a gone working folder is named.** The Termux note in the system prompt now also lists the importable modules an agent reaches for, by what they do ("fpdf (PDF) docx (Word) openpyxl (Excel) PIL (images) requests (web) bs4 (HTML) markdown"), so a small model takes fpdf instead of trying ReportLab; about 20 tokens, and the note only changes when something is installed. A command whose working folder no longer exists now gets "the working folder … no longer exists … use the workspace root" instead of Python's bare FileNotFoundError from getcwd.

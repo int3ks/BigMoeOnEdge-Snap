@@ -47,6 +47,9 @@ class FileViewModel(
     private val _state = MutableStateFlow(FileUiState())
     val state: StateFlow<FileUiState> = _state.asStateFlow()
 
+    /** The workspace file behind [path], or null when it cannot be resolved. */
+    fun fileFor(path: String): java.io.File? = runCatching { workspace.resolve(workspace.normalize(path)) }.getOrNull()?.takeIf { it.isFile }
+
     fun load(path: String) {
         viewModelScope.launch {
             val next = withContext(Dispatchers.IO) {

@@ -117,6 +117,9 @@ class RunShellTool(
             environmentFile(root)?.takeIf { it.isFile }?.readText()?.trim()?.take(400)?.ifEmpty { null }
                 // Every model reaches for /tmp first; Termux has none it may write. Said once, in a few tokens.
                 ?.let { "$it. Save files for the user in the workspace (the default cwd); for scratch files use \$TMPDIR, not /tmp" }
+                // fpdf2's multi_cell leaves the cursor at the right edge by default, so a second one fails with
+                // "Not enough horizontal space to render a single character": the one call models get wrong.
+                ?.let { if (it.contains("fpdf (")) "$it. fpdf2: multi_cell(0, h, text, new_x=\"LMARGIN\", new_y=\"NEXT\")" else it }
         } catch (_: Exception) {
             null
         }

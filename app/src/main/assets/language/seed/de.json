@@ -27,6 +27,7 @@
     "Loading model": "Modell wird geladen",
     "Model loaded": "Modell geladen",
     "Unload": "Entladen",
+    "Open with": "Öffnen mit",
     "Copy the command, then paste it in Termux": "Befehl kopieren, dann in Termux einfügen",
     "Copy": "Kopieren",
     "optional, recommended: Python and what the AI often needs (PDF, Word/Excel, web, images, archives)": "optional, empfohlen: Python und was die KI oft braucht (PDF, Word/Excel, Web, Bilder, Archive)",

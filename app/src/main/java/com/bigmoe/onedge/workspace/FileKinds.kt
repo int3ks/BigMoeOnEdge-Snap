@@ -47,6 +47,15 @@ object FileKinds {
     fun isImageName(name: String) = extension(name) in IMAGES
     fun isVideoName(name: String) = extension(name) in VIDEOS
 
+    /** Files another app shows better (documents, pictures, media, archives): opened with "Open with" directly. */
+    private val EXTERNAL = setOf(
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub",
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "mp3", "wav", "ogg", "m4a", "flac", "mp4", "mkv", "webm",
+        "zip", "7z", "rar", "tar", "gz", "apk"
+    )
+
+    fun opensExternally(name: String): Boolean = extension(name) in EXTERNAL
+
     fun mimeFor(name: String): String = when (extension(name)) {
         "html", "htm" -> "text/html"
         "css" -> "text/css"

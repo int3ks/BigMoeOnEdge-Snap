@@ -140,7 +140,7 @@ fun FileViewerScreen(
                     modifier = Modifier.padding(20.dp),
                     color = MaterialTheme.colorScheme.error
                 )
-                state.isBinary -> BinaryFileInfo(state.mime, state.sizeBytes)
+                state.isBinary -> BinaryFileInfo(state.mime, state.sizeBytes, viewModel.fileFor(state.path))
                 editing -> BasicTextField(
                     value = editText,
                     onValueChange = { editText = it; viewModel.resetSavedFlag() },
@@ -197,7 +197,7 @@ private fun RunOutputPanel(running: Boolean, output: String?, onDismiss: () -> U
 }
 
 @Composable
-private fun BinaryFileInfo(mime: String, sizeBytes: Long) {
+private fun BinaryFileInfo(mime: String, sizeBytes: Long, file: File? = null) {
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -206,6 +206,10 @@ private fun BinaryFileInfo(mime: String, sizeBytes: Long) {
         Text(mime, style = MaterialTheme.typography.bodySmall)
         Text("Size: ${formatBytes(sizeBytes)}", style = MaterialTheme.typography.bodySmall)
         Text("Use Share or Download to open it in another app.", style = MaterialTheme.typography.bodySmall)
+        file?.let { f ->
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.material3.OutlinedButton(onClick = { openWith(ctx, f) }) { Text("Open with") }
+        }
     }
 }
 
