@@ -888,7 +888,7 @@ private fun LiveStatusRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SlowBlinkDot()
+            WorkingDots()
             val text = when (status) {
                 null -> rememberStatusWord(StatusWords.READING)
                 StatusWords.READING_RESULT -> rememberStatusWord(StatusWords.RESULT)
