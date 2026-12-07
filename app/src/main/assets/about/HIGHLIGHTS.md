@@ -1,4 +1,5 @@
 December 2026
+• Model card: Check / Remove MTP head writes a copy without the MTP head (-noMTP.gguf); MTP without head and drafter now simply loads without MTP.
 • NPU memory error at load: no second load by itself any more, "Restart app" button (also in the chat); the model card shows whether a model has its own MTP head, the loaded model whether MTP is really active.
 • Qwen4 (Qwen4-35B-A3B) runs: new architecture ported into the engine, its large n-gram table read from flash, MTP head, decoding presets "Qwen4" and "MTP".
 • Model card reworked: Load / Unload, copy and delete in the header; options on tiles side by side on a tablet; context size per model; the card's own settings listed under its name.

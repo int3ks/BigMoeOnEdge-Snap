@@ -49,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.bigmoe.onedge.core.t
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
@@ -443,6 +444,8 @@ fun ModelScreen(
                         targetMtpModelPath = model.path
                         mtpPicker.launch(arrayOf("application/octet-stream", "*/*"))
                     },
+                    onCheckMtp = { viewModel.checkMtp(model.path) },
+                    onRemoveMtp = { viewModel.removeMtp(model.path) },
                     onRename = { viewModel.rename(model.path, it) },
                     loras = ui.loras,
                     attachedLora = ui.modelLoras[model.path],
@@ -537,6 +540,8 @@ fun ModelScreen(
     }
 
     ui.pendingLoad?.let { pending -> PendingLoadDialog(viewModel, pending) }
+    val mtpStrip by viewModel.mtpStrip.collectAsState()
+    mtpStrip?.let { MtpStripDialog(it, viewModel) }
     addSource?.let { (initialName, path) ->
         var name by remember(path) { mutableStateOf(initialName) }
         AlertDialog(
@@ -901,6 +906,8 @@ private fun ModelRow(
     attachedDraftPath: String?,
     onAttachDraft: (String?) -> Unit,
     onPickDraft: () -> Unit,
+    onCheckMtp: () -> Unit,
+    onRemoveMtp: () -> Unit,
     onRename: (String) -> Unit,
     loras: List<ModelFile>,
     attachedLora: com.bigmoe.onedge.core.LoraChoice?,
@@ -1030,14 +1037,13 @@ private fun ModelRow(
                     tiles = true
                 )
                 // The model's own MTP head, read once from the GGUF header (no weights) when the card opens.
-                val mtpHead by androidx.compose.runtime.produceState<Int?>(null, model.path) {
+                val mtpHead by androidx.compose.runtime.produceState<com.bigmoe.onedge.core.MtpStrip.Head?>(null, model.path) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching { com.bigmoe.onedge.core.GgufInspector.inspect(java.io.File(model.path)) }.getOrNull()
-                            ?.takeIf { it.kind != com.bigmoe.onedge.core.ModelKind.UNKNOWN }?.nextnLayers
+                        com.bigmoe.onedge.core.MtpStrip.head(java.io.File(model.path))
                     }
                 }
                 com.bigmoe.onedge.ui.settings.SideBySide(
-                    { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft, mtpHead) },
+                    { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft, mtpHead, onCheckMtp, onRemoveMtp) },
                     { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
                     { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
                     tiles = true,
@@ -1187,4 +1193,55 @@ private fun openVolumeSettings(context: android.content.Context, path: String) {
         }.isSuccess
         if (opened) return
     }
+}
+
+/** Check / Remove MTP head: the plan (sizes, new file, free space), the copy's progress, the result. */
+@Composable
+private fun MtpStripDialog(state: ModelViewModel.MtpStripUi, viewModel: ModelViewModel) {
+    fun gb(b: Long) = String.format(java.util.Locale.US, "%.2f GB", b / 1e9)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { viewModel.dismissMtpStrip() },
+        title = { Text(t("MTP head")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val p = state.plan
+                when {
+                    p == null && state.error == null -> Text(t("Reading the model's header…"))
+                    p != null -> {
+                        Text(t("MTP layers: {0} • tensors: {1}", p.head.layers, p.head.tensors))
+                        Text(t("Saved: {0} ({1} → {2})", gb(p.head.bytes), gb(p.inputBytes), gb(p.outputBytes)))
+                        if (p.shards.size > 1) Text(t("{0} parts become one file.", p.shards.size))
+                        Text(t("New file: {0}", p.output.name))
+                        Text(
+                            t("Free here: {0}", gb(p.freeBytes)) + if (p.enoughSpace) "" else " • " + t("not enough"),
+                            color = if (p.enoughSpace) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            t("The model stays as it is. A separate MTP drafter can still be attached to the new file."),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (state.running) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                    Text("${(state.progress * 100).toInt()} %", style = MaterialTheme.typography.bodySmall)
+                }
+                state.result?.let { Text(t("Done: {0}", it), color = MaterialTheme.colorScheme.primary) }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            val p = state.plan
+            when {
+                state.running -> TextButton(onClick = { viewModel.cancelMtpStrip() }) { Text(t("Cancel")) }
+                p != null && p.head.present && state.result == null && state.error == null && p.enoughSpace && !p.output.exists() ->
+                    TextButton(onClick = { viewModel.removeMtp(state.path) }) { Text(t("Remove MTP head")) }
+                else -> TextButton(onClick = { viewModel.dismissMtpStrip() }) { Text(t("Close")) }
+            }
+        },
+        dismissButton = {
+            if (!state.running && state.result == null && state.error == null && state.plan != null)
+                TextButton(onClick = { viewModel.dismissMtpStrip() }) { Text(t("Close")) }
+        }
+    )
 }

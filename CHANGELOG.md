@@ -2,6 +2,10 @@
 
 ## Snap fork
 
+- **Remove a model's MTP head (Check / Remove MTP head on the model card).** `core/MtpStrip.kt` reads the GGUF header(s) and writes `<name>-noMTP.gguf` next to the model: the same bytes and metadata without the tensors of layers >= `block_count - nextn_predict_layers` (a split model becomes one file, its split.* keys dropped). The result is llama.cpp's "trunk-only" GGUF (`nextn_flags`: missing `nextn.eh_proj` makes the MTP tensors not required), so a separate MTP drafter can still be attached. Written straight into the model folder (.partial, size check, rename), so it needs only the new file's space; the model itself stays. Check shows layers, tensors, saved bytes, new size and free space. The head is now detected from the tensors (replaces `GgufInspector.nextnLayers`): "yes", "removed" or "none".
+
+- **MTP with neither a head nor a drafter loads without MTP** (was a load error), with a note in the model's status.
+
 - **NPU memory failure (`fastrpc_mmap failed`): no more silent second load, restart without loading.** A load that failed because the NPU could not map memory was retried at once with an F16 KV cache, without LoRA, drafter or projector — each retry read the whole model again ("loads twice by itself") and failed on the same NPU session. Those fallbacks are skipped for NPU memory errors (`ModelFamilies.isNpuMemoryError`), so the first error is the one shown. "Restart app and load again" became **Restart app** (`AppRestart.restart`): a fresh process like Force stop, nothing loads afterwards. The chat banner offers it too for this error, and its error text opens in full on a tap (was cut at 160 characters).
 
 - **MTP head shown on the model card; guess-ahead state after a load.** The card reads `<arch>.nextn_predict_layers` from the GGUF header (`GgufInspector.nextnLayers`, the key the engine checks) and says whether the model has its own MTP head (MTP then needs no drafter; an attached drafter is used instead of it). The loaded model's status says what really runs: MTP with its own head or with the drafter, N-gram, or off (also when MTP was asked for but fell back).

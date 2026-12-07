@@ -313,6 +313,13 @@ class EngineController(
             if (requested.npuPrefill && requested.rowStream) requested = requested.copy(rowStream = false)
             requested = resolveConflicts(requested)
             val wantsSeparateDraft = requested.spec == SpecSource.MTP && !draftPath.isNullOrBlank()
+            // MTP with neither a drafter nor the model's own head (none, or removed: a trunk-only GGUF): load without it
+            // instead of failing; the model's status then says guess ahead is off.
+            var mtpNote: String? = null
+            if (requested.spec == SpecSource.MTP && !wantsSeparateDraft && MtpStrip.head(file)?.present == false) {
+                requested = requested.copy(spec = SpecSource.OFF)
+                mtpNote = "MTP is on, but this model has no MTP head and no drafter is attached: loaded without MTP."
+            }
             // A separate MTP sidecar must not disable streaming for the target MoE model. Keep the
             // normal auto policy: MoE target experts stream from storage; the independent sidecar
             // uses mmap because its tensors belong to a different GGUF/offset map.
@@ -344,7 +351,7 @@ class EngineController(
                 var activeDraftPath: String? = if (wantsSeparateDraft) draftPath else null
                 var activeLora: LoraChoice? = runCatching { loraProvider(modelPath) }.getOrNull()
                 val requestedAddOns = RequestedAddOns(config, requestedConfig, kvType, activeLora, mmprojPath, if (wantsSeparateDraft) draftPath else null, modelSpec, memoryOptions)
-                var warning: String? = null
+                var warning: String? = mtpNote
                 var error = try {
                     backend.load(modelPath, activeConfig, csv, mmprojPath, activeDraftPath, activeLora)
                 } catch (e: UnsatisfiedLinkError) {
@@ -367,7 +374,7 @@ class EngineController(
                         "Unexpected error while retrying with an F16 KV cache: ${e.message ?: e.javaClass.simpleName}"
                     }
                     if (withF16 == null) {
-                        warning = "KV cache ${activeConfig.kvCacheType.label} could not be used ($error). Loaded with F16."
+                        warning = listOfNotNull(warning, "KV cache ${activeConfig.kvCacheType.label} could not be used ($error). Loaded with F16.").joinToString("\n")
                         activeConfig = f16
                         error = null
                     }
@@ -383,7 +390,7 @@ class EngineController(
                     }
                     // Only blame the adapter when the model loads without it; otherwise the cause is elsewhere.
                     if (withoutLora == null) {
-                        warning = "LoRA adapter failed to load ($error). Loaded without it."
+                        warning = listOfNotNull(warning, "LoRA adapter failed to load ($error). Loaded without it.").joinToString("\n")
                         activeLora = null
                         error = null
                     }

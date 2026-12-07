@@ -50,8 +50,10 @@ internal fun DrafterRow(
     attachedName: String?,
     onAttachDraft: (String?) -> Unit,
     onPickDraft: () -> Unit,
-    /** Layers of the model's own MTP head from its GGUF header (0 = none); null while unread or unreadable. */
-    mtpHead: Int? = null
+    /** The model's own MTP head from its GGUF header(s); null while unread or unreadable. */
+    mtpHead: com.bigmoe.onedge.core.MtpStrip.Head? = null,
+    onCheckMtp: () -> Unit = {},
+    onRemoveMtp: () -> Unit = {}
 ) {
     var menu by remember { mutableStateOf(false) }
     val inUse = settings.spec == SpecSource.MTP
@@ -68,15 +70,25 @@ internal fun DrafterRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             // Same test as the engine: with MTP and no drafter it drafts with this head, or refuses the load without one.
+            // Without a head and a drafter, MTP is simply left out at load (the status says so).
             if (mtpHead != null) Text(
                 when {
-                    mtpHead > 0 && attachedName != null -> t("Own MTP head: yes • the attached drafter is used instead")
-                    mtpHead > 0 -> t("Own MTP head: yes • MTP needs no drafter")
+                    mtpHead.present && attachedName != null -> t("Own MTP head: yes • the attached drafter is used instead")
+                    mtpHead.present -> t("Own MTP head: yes • MTP needs no drafter")
+                    mtpHead.layers > 0 -> t("Own MTP head: removed • MTP needs a drafter")
                     else -> t("Own MTP head: none • MTP needs a drafter")
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (mtpHead > 0 || attachedName != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (mtpHead?.present == true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.bigmoe.onedge.ui.common.Tip("Shows what removing the MTP head would save; changes nothing") {
+                    OutlinedButton(onClick = onCheckMtp) { Text(t("Check")) }
+                }
+                com.bigmoe.onedge.ui.common.Tip("Writes a copy without the MTP head (-noMTP.gguf) next to the model; the model itself stays") {
+                    OutlinedButton(onClick = onRemoveMtp) { Text(t("Remove MTP head")) }
+                }
+            }
         }
         Box {
             com.bigmoe.onedge.ui.common.Tip("Attach an MTP drafter; used when Guess ahead is MTP") {

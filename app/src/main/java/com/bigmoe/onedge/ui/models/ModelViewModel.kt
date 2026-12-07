@@ -745,6 +745,57 @@ class ModelViewModel(
         loadNow(path, null)
     }
 
+    /** Check / remove a model's own MTP head (core/MtpStrip.kt): what the dialog on the Models page shows. */
+    data class MtpStripUi(
+        val path: String,
+        val plan: com.bigmoe.onedge.core.MtpStrip.Plan? = null,
+        val running: Boolean = false,
+        val progress: Float = 0f,
+        val result: String? = null,
+        val error: String? = null
+    )
+
+    private val _mtpStrip = MutableStateFlow<MtpStripUi?>(null)
+    val mtpStrip: StateFlow<MtpStripUi?> = _mtpStrip.asStateFlow()
+    @Volatile private var mtpStripCancel = false
+
+    /** Reads the headers and shows what removing the head would do; changes nothing. */
+    fun checkMtp(path: String) {
+        if (_mtpStrip.value?.running == true) return
+        _mtpStrip.value = MtpStripUi(path)
+        viewModelScope.launch {
+            val plan = withContext(Dispatchers.IO) { runCatching { com.bigmoe.onedge.core.MtpStrip.plan(File(path)) } }
+            _mtpStrip.value = MtpStripUi(path, plan = plan.getOrNull(), error = plan.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName })
+        }
+    }
+
+    /** Writes "<name>-noMTP.gguf" next to the model (the model itself stays); progress in [mtpStrip]. */
+    fun removeMtp(path: String) {
+        if (_mtpStrip.value?.running == true) return
+        mtpStripCancel = false
+        _mtpStrip.value = MtpStripUi(path, running = true)
+        // The view model lives with the activity: leaving the Models page does not cut the copy off.
+        viewModelScope.launch(Dispatchers.IO) {
+            val plan = runCatching { com.bigmoe.onedge.core.MtpStrip.plan(File(path)) }
+            val p = plan.getOrElse { e ->
+                _mtpStrip.value = MtpStripUi(path, error = e.message ?: e.javaClass.simpleName)
+                return@launch
+            }
+            _mtpStrip.value = MtpStripUi(path, plan = p, running = true)
+            var last = -1
+            val err = com.bigmoe.onedge.core.MtpStrip.strip(p, progress = { f ->
+                val pct = (f * 1000).toInt()
+                if (pct != last) { last = pct; _mtpStrip.update { it?.copy(progress = f) } }
+            }, cancelled = { mtpStripCancel })
+            _mtpStrip.value = MtpStripUi(path, plan = p, error = err, result = if (err == null) p.output.name else null)
+            if (err == null) refresh()
+        }
+    }
+
+    fun cancelMtpStrip() { mtpStripCancel = true }
+
+    fun dismissMtpStrip() { if (_mtpStrip.value?.running != true) _mtpStrip.value = null }
+
     fun unload() {
         viewModelScope.launch { engineController.unload() }
     }
