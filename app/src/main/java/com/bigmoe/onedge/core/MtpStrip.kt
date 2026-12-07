@@ -45,11 +45,11 @@ object MtpStrip {
     private val SHARD = Regex("-(\\d{5})-of-(\\d{5})\\.gguf$", RegexOption.IGNORE_CASE)
     private val SPLIT_KEYS = setOf("split.no", "split.count", "split.tensors.count")
 
-    private class Tensor(val name: String, val infoBytes: ByteArray, val offset: Long, var span: Long, val shard: Int) {
+    internal class Tensor(val name: String, val infoBytes: ByteArray, val type: Int, val offset: Long, var span: Long, val shard: Int) {
         val layer: Int = if (name.startsWith("blk.")) name.substring(4).substringBefore('.').toIntOrNull() ?: -1 else -1
     }
 
-    private class Header(
+    internal class Header(
         val version: Int,
         val kvs: List<Pair<String, ByteArray>>, // key -> raw record (key + type + value)
         val tensors: List<Tensor>,
@@ -57,6 +57,20 @@ object MtpStrip {
         val ints: Map<String, Long>,
         val dataStart: Long
     )
+
+    /**
+     * Metadata of the output: a merged split set drops its split.* keys; a single file keeps them (a model without its
+     * engram table is part 1 of 2) with split.tensors.count lowered by the [removed] tensors.
+     */
+    private fun outKvs(h0: Header, shardCount: Int, removed: Int): List<Pair<String, ByteArray>> =
+        if (shardCount > 1) h0.kvs.filter { it.first !in SPLIT_KEYS }
+        else h0.kvs.map { kv ->
+            if (kv.first == "split.tensors.count") kv.first to kvI32(kv.first, ((h0.ints[kv.first] ?: 0L) - removed).toInt()) else kv
+        }
+
+    /** The model's name without the split suffix and ".gguf". */
+    internal fun baseName(first: File): String =
+        SHARD.find(first.name)?.let { first.name.substring(0, it.range.first) } ?: first.name.removeSuffix(".gguf")
 
     /** All files of the model: the shards in order for a split model, else the file itself. */
     fun shardsOf(first: File): List<File> {
@@ -84,11 +98,9 @@ object MtpStrip {
         val head = Head(nextn, dropped.isNotEmpty(), dropped.size, dropped.sumOf { it.span })
         val kept = tensors.filter { nextn <= 0 || it.layer < nLayer }
         val align = alignment(h0)
-        val kvs = h0.kvs.filter { it.first !in SPLIT_KEYS }
-        var headerSize = 4L + 4 + 8 + 8 + kvs.sumOf { it.second.size.toLong() } + kept.sumOf { it.infoBytes.size.toLong() + 8 }
-        headerSize = alignUp(headerSize, align)
-        val outBytes = headerSize + kept.sumOf { alignUp(it.span, align) }
-        val baseName = SHARD.find(first.name)?.let { first.name.substring(0, it.range.first) } ?: first.name.removeSuffix(".gguf")
+        val kvs = outKvs(h0, shards.size, tensors.size - kept.size)
+        val outBytes = fileBytes(kvs.map { it.second }, kept, align)
+        val baseName = baseName(first)
         val out = File(first.parentFile, "$baseName-noMTP.gguf")
         return Plan(shards, arch, blockCount, head, kept.size, out, outBytes, first.parentFile?.usableSpace ?: 0L)
     }
@@ -104,56 +116,15 @@ object MtpStrip {
         val headers = plan.shards.mapIndexed { i, f -> readHeader(f, i) }
         val h0 = headers[0]
         val nLayer = plan.blockCount - plan.head.layers
-        val kept = headers.flatMap { it.tensors }.filter { it.layer < nLayer }
+        val all = headers.flatMap { it.tensors }
+        val kept = all.filter { it.layer < nLayer }
         val align = alignment(h0)
-        val kvs = h0.kvs.filter { it.first !in SPLIT_KEYS }
+        val kvs = outKvs(h0, plan.shards.size, all.size - kept.size)
         val partial = File(plan.output.path + ".partial")
         try {
-            RandomAccessFile(partial, "rw").use { raf ->
-                raf.setLength(0)
-                val out = raf.channel
-                // Header: same version and metadata, the kept tensors with new offsets in their original order.
-                val head = java.io.ByteArrayOutputStream()
-                fun le(v: Long, n: Int) { for (i in 0 until n) head.write(((v shr (8 * i)) and 0xFF).toInt()) }
-                head.write(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()))
-                le(h0.version.toLong(), 4)
-                le(kept.size.toLong(), 8)
-                le(kvs.size.toLong(), 8)
-                kvs.forEach { head.write(it.second) }
-                var offset = 0L
-                kept.forEach { t ->
-                    head.write(t.infoBytes)
-                    le(offset, 8)
-                    offset += alignUp(t.span, align)
-                }
-                while (head.size() % align != 0) head.write(0)
-                writeFully(out, ByteBuffer.wrap(head.toByteArray()))
-                val total = offset.coerceAtLeast(1L)
-                var done = 0L
-                val zeros = ByteBuffer.allocate(align)
-                val sources = plan.shards.map { RandomAccessFile(it, "r") }
-                try {
-                    kept.forEach { t ->
-                        if (cancelled()) throw InterruptedException()
-                        val src = sources[t.shard].channel
-                        var pos = headers[t.shard].dataStart + t.offset
-                        var left = t.span
-                        while (left > 0) {
-                            if (cancelled()) throw InterruptedException()
-                            val n = src.transferTo(pos, minOf(left, 64L shl 20), out)
-                            if (n <= 0) throw IOException("Short read in ${plan.shards[t.shard].name} at $pos")
-                            pos += n; left -= n; done += n
-                            progress(done.toFloat() / total)
-                        }
-                        val pad = (alignUp(t.span, align) - t.span).toInt()
-                        if (pad > 0) { zeros.clear(); zeros.limit(pad); writeFully(out, zeros) }
-                    }
-                } finally {
-                    sources.forEach { runCatching { it.close() } }
-                }
-                out.force(false)
-            }
-            if (partial.length() != plan.outputBytes) throw IOException("Size check failed: ${partial.length()} != ${plan.outputBytes}")
+            val total = writeGguf(partial, h0.version, kvs.map { it.second }, kept, headers, plan.shards, align,
+                { done, all -> progress(done.toFloat() / all) }, cancelled)
+            if (total != plan.outputBytes) throw IOException("Size check failed: $total != ${plan.outputBytes}")
             if (!partial.renameTo(plan.output)) throw IOException("Could not rename ${partial.name}")
             return null
         } catch (e: InterruptedException) {
@@ -165,13 +136,90 @@ object MtpStrip {
         }
     }
 
-    private fun writeFully(ch: FileChannel, b: ByteBuffer) { while (b.hasRemaining()) ch.write(b) }
+    /** Header size of a GGUF with these metadata records and tensors (padded to [align]). */
+    internal fun headerBytes(kvs: List<ByteArray>, tensors: List<Tensor>, align: Int): Long =
+        alignUp(4L + 4 + 8 + 8 + kvs.sumOf { it.size.toLong() } + tensors.sumOf { it.infoBytes.size.toLong() + 8 }, align)
 
-    private fun alignUp(v: Long, a: Int): Long = (v + a - 1) / a * a
+    /** Size of a GGUF written by [writeGguf] with these records and tensors. */
+    internal fun fileBytes(kvs: List<ByteArray>, tensors: List<Tensor>, align: Int): Long =
+        headerBytes(kvs, tensors, align) + tensors.sumOf { alignUp(it.span, align) }
 
-    private fun alignment(h: Header): Int = (h.ints["general.alignment"] ?: 32L).toInt().takeIf { it > 0 } ?: 32
+    /**
+     * Writes a GGUF: [kvs] as raw records, [tensors] (from [headers]/[shards]) with new offsets in the given order,
+     * each tensor's span copied byte for byte and padded to [align]. Returns the file size. Throws on error or
+     * InterruptedException when [cancelled]; the caller deletes the file then.
+     */
+    internal fun writeGguf(
+        file: File, version: Int, kvs: List<ByteArray>, tensors: List<Tensor>, headers: List<Header>, shards: List<File>,
+        align: Int, progress: (Long, Long) -> Unit, cancelled: () -> Boolean
+    ): Long {
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.setLength(0)
+            val out = raf.channel
+            val hdr = java.io.ByteArrayOutputStream()
+            fun le(v: Long, n: Int) { for (i in 0 until n) hdr.write(((v shr (8 * i)) and 0xFF).toInt()) }
+            hdr.write(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()))
+            le(version.toLong(), 4)
+            le(tensors.size.toLong(), 8)
+            le(kvs.size.toLong(), 8)
+            kvs.forEach { hdr.write(it) }
+            var offset = 0L
+            tensors.forEach { t ->
+                hdr.write(t.infoBytes)
+                le(offset, 8)
+                offset += alignUp(t.span, align)
+            }
+            while (hdr.size() % align != 0) hdr.write(0)
+            writeFully(out, ByteBuffer.wrap(hdr.toByteArray()))
+            val total = offset.coerceAtLeast(1L)
+            var done = 0L
+            val zeros = ByteBuffer.allocate(align)
+            val sources = shards.map { RandomAccessFile(it, "r") }
+            try {
+                tensors.forEach { t ->
+                    if (cancelled()) throw InterruptedException()
+                    val src = sources[t.shard].channel
+                    var pos = headers[t.shard].dataStart + t.offset
+                    var left = t.span
+                    while (left > 0) {
+                        if (cancelled()) throw InterruptedException()
+                        val n = src.transferTo(pos, minOf(left, 64L shl 20), out)
+                        if (n <= 0) throw IOException("Short read in ${shards[t.shard].name} at $pos")
+                        pos += n; left -= n; done += n
+                        progress(done, total)
+                    }
+                    val pad = (alignUp(t.span, align) - t.span).toInt()
+                    if (pad > 0) { zeros.clear(); zeros.limit(pad); writeFully(out, zeros) }
+                }
+            } finally {
+                sources.forEach { runCatching { it.close() } }
+            }
+            out.force(false)
+        }
+        return file.length()
+    }
 
-    private fun readHeader(file: File, shard: Int): Header = RandomAccessFile(file, "r").use { raf ->
+    /** A metadata record: [key] of GGUF value [type] with the little-endian [value] bytes. */
+    internal fun kv(key: String, type: Int, value: ByteArray): ByteArray {
+        val k = key.toByteArray(Charsets.UTF_8)
+        val b = ByteBuffer.allocate(8 + k.size + 4 + value.size).order(ByteOrder.LITTLE_ENDIAN)
+        b.putLong(k.size.toLong()); b.put(k); b.putInt(type); b.put(value)
+        return b.array()
+    }
+    internal fun kvU16(key: String, v: Int) = kv(key, 2, ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(v.toShort()).array())
+    internal fun kvI32(key: String, v: Int) = kv(key, 5, ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array())
+    internal fun kvString(key: String, v: String): ByteArray {
+        val s = v.toByteArray(Charsets.UTF_8)
+        return kv(key, 8, ByteBuffer.allocate(8 + s.size).order(ByteOrder.LITTLE_ENDIAN).putLong(s.size.toLong()).put(s).array())
+    }
+
+    internal fun writeFully(ch: FileChannel, b: ByteBuffer) { while (b.hasRemaining()) ch.write(b) }
+
+    internal fun alignUp(v: Long, a: Int): Long = (v + a - 1) / a * a
+
+    internal fun alignment(h: Header): Int = (h.ints["general.alignment"] ?: 32L).toInt().takeIf { it > 0 } ?: 32
+
+    internal fun readHeader(file: File, shard: Int): Header = RandomAccessFile(file, "r").use { raf ->
         val len = raf.length()
         val b = raf.channel.map(FileChannel.MapMode.READ_ONLY, 0, minOf(len, MAX_HEADER)).order(ByteOrder.LITTLE_ENDIAN)
         if (b.int != 0x46554747) throw IOException("${file.name} is not a GGUF file")
@@ -207,10 +255,10 @@ object MtpStrip {
             val nd = b.int
             if (nd < 1 || nd > 4) throw IOException("${file.name}: bad tensor $name")
             repeat(nd) { b.long }
-            b.int // type
+            val type = b.int
             val info = ByteArray(b.position() - start)
             b.duplicate().also { it.position(start) }.get(info)
-            tensors.add(Tensor(name, info, b.long, 0L, shard))
+            tensors.add(Tensor(name, info, type, b.long, 0L, shard))
         }
         val align = (ints["general.alignment"] ?: 32L).toInt().takeIf { it > 0 } ?: 32
         val dataStart = alignUp(b.position().toLong(), align)

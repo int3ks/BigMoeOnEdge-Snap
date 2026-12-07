@@ -322,12 +322,12 @@ class ModelManager(
         val displayNames = completedDisplayNames()
         val internal = modelsDir.listFiles { f ->
             f.isFile && f.name.endsWith(".gguf", ignoreCase = true) && !isLaterShard(f.name) && !isDraftName(f.name) &&
-                !isLoraName(f.name) && hasCompleteShardFiles(f)
+                !isLoraName(f.name) && !Engram.isEngramName(f.name) && hasCompleteShardFiles(f)
         }.orEmpty().map { f -> ModelFile(f.canonicalPath, f.name, logicalModelSize(f), true, displayNames[f.canonicalPath]) }
         val external = externalPaths().mapNotNull { path ->
             val f = File(path)
             if (f.isFile && f.name.endsWith(".gguf", true) && !isLaterShard(f.name) && !isDraftName(f.name) &&
-                !isLoraName(f.name) && hasCompleteShardFiles(f)) {
+                !isLoraName(f.name) && !Engram.isEngramName(f.name) && hasCompleteShardFiles(f)) {
                 val canonical = runCatching { f.canonicalPath }.getOrDefault(path)
                 ModelFile(canonical, f.name, logicalModelSize(f), false, displayNames[canonical])
             } else null
@@ -362,6 +362,46 @@ class ModelManager(
         if (alias.isBlank()) props.remove(key) else props.setProperty(key, alias.trim())
         aliasesFile.outputStream().use { props.store(it, "BigMoeOnEdge model display names") }
         publishAliases(aliasesByPath())
+    }
+
+    /** Engram tables (Qwen4's per-layer embedding table as a file of its own) in the Models folder and registered paths. */
+    suspend fun listEngrams(): List<ModelFile> = withContext(io) {
+        val internal = modelsDir.listFiles { f -> f.isFile && Engram.isEngramName(f.name) }
+            .orEmpty().map { ModelFile(it.canonicalPath, it.name, it.length(), true) }
+        val external = externalPaths().mapNotNull { path ->
+            val f = File(path)
+            if (f.isFile && Engram.isEngramName(f.name))
+                ModelFile(runCatching { f.canonicalPath }.getOrDefault(path), f.name, f.length(), false) else null
+        }
+        (internal + external).distinctBy { it.path }.sortedBy { it.name.lowercase() }
+    }
+
+    private val engramLinksFile: File get() = File(modelsDir, ".engram-links.properties")
+    private fun engramLinks(): java.util.Properties = java.util.Properties().also { props ->
+        try { engramLinksFile.inputStream().use(props::load) } catch (_: Exception) { }
+    }
+
+    /**
+     * Attaches an engram table to a model (null detaches); the table is checked and, if needed, numbered part 2 of 2
+     * in place (Engram.prepare). Throws with the reason when the file cannot serve as a table.
+     */
+    suspend fun attachEngram(modelPath: String, enginePath: String?) = withContext(io) {
+        val key = encodePath(canonicalPath(modelPath))
+        val props = engramLinks()
+        if (enginePath.isNullOrBlank()) {
+            props.remove(key)
+        } else {
+            val table = File(enginePath).canonicalFile
+            if (!table.isFile || !table.canRead()) throw IOException("Cannot read $enginePath")
+            Engram.prepare(table)?.let { throw IOException(it) }
+            props.setProperty(key, encodePath(table.path))
+        }
+        engramLinksFile.outputStream().use { props.store(it, "BigMoeOnEdge engram table links") }
+    }
+
+    /** The engram table attached to [modelPath]; null when none is attached or the file is gone. */
+    suspend fun engramForModel(modelPath: String): String? = withContext(io) {
+        engramLinks().getProperty(encodePath(canonicalPath(modelPath)))?.let(::decodePath)?.takeIf { File(it).isFile }
     }
 
     suspend fun listDrafts(): List<ModelFile> = withContext(io) {

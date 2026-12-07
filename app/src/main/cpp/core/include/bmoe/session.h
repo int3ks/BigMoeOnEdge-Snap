@@ -37,6 +37,9 @@ class IIoTraceSink;
 // the longest prompt+generation the session will serve.
 struct SessionConfig {
     std::string model_path;
+    // Further split parts by path, in order after model_path (an engram table as part 2 of 2); empty = the
+    // -0000N-of-0000M siblings of model_path, found by name as before.
+    std::vector<std::string> extra_shards;
     // Multimodal projector path (.gguf); empty = text-only session.
     std::string mmproj_path;
     // Optional LoRA adapter (.gguf whose header says adapter.type = lora), applied on top of the model at load,

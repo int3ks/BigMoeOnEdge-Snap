@@ -113,13 +113,31 @@ std::string make_shard_path(const std::string & prefix, int no, int count) {
 // Offsets for `path` and, if it is the first file of a split set, for every sibling
 // shard. Any missing or unparsable shard fails the whole read: a partial map would
 // surface later as "no gguf offset for tensor X", which points at the wrong culprit.
-bool fill_all_offsets(const char * path, GgufOffsets & out, gguf_context * first) {
-    std::string prefix;
-    const int count = split_count_from_path(path, prefix);
-    if (count < 0) return false;
-
+bool fill_all_offsets(const char * path, GgufOffsets & out, gguf_context * first,
+                      const std::vector<std::string> * extra_shards = nullptr) {
     fill_offsets(first, 0, out);
     out.shard_paths.push_back(path);
+
+    if (extra_shards && !extra_shards->empty()) {
+        int no = 1;
+        for (const std::string & sp : *extra_shards) {
+            gguf_context * gctx = open_meta(sp.c_str());
+            if (!gctx) {
+                std::fprintf(stderr, "bmoe: split part %s cannot be read\n", sp.c_str());
+                out = GgufOffsets{};
+                return false;
+            }
+            fill_offsets(gctx, no++, out);
+            out.shard_paths.push_back(sp);
+            gguf_free(gctx);
+        }
+        out.ok = true;
+        return true;
+    }
+
+    std::string prefix;
+    const int count = split_count_from_path(path, prefix);
+    if (count < 0) { out = GgufOffsets{}; return false; }
 
     for (int no = 2; no <= count; ++no) {
         const std::string sp = make_shard_path(prefix, no, count);
@@ -139,10 +157,10 @@ bool fill_all_offsets(const char * path, GgufOffsets & out, gguf_context * first
 
 } // namespace
 
-GgufOffsets read_gguf_offsets(const char * path) {
+GgufOffsets read_gguf_offsets(const char * path, const std::vector<std::string> * extra_shards) {
     GgufOffsets out;
     if (gguf_context * gctx = open_meta(path)) {
-        fill_all_offsets(path, out, gctx);
+        fill_all_offsets(path, out, gctx, extra_shards);
         gguf_free(gctx);
     }
     return out;
@@ -157,10 +175,10 @@ GgufModelInfo read_gguf_model_info(const char * path) {
     return out;
 }
 
-GgufMeta read_gguf_meta(const char * path) {
+GgufMeta read_gguf_meta(const char * path, const std::vector<std::string> * extra_shards) {
     GgufMeta out;
     if (gguf_context * gctx = open_meta(path)) {
-        const bool offs_ok = fill_all_offsets(path, out.offsets, gctx);
+        const bool offs_ok = fill_all_offsets(path, out.offsets, gctx, extra_shards);
         fill_model_info(gctx, out.info);
         gguf_free(gctx);
         out.ok = offs_ok;

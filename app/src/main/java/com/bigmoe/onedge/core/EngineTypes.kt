@@ -174,6 +174,8 @@ data class ModelInfo(
     val mmprojPath: String?,
     val config: LoadConfig,
     val draftModelPath: String? = null,
+    /** The engram table loaded as the model's second part (attached on its card), or null. */
+    val engramPath: String? = null,
     /** LoRA adapter applied at load (path + strength); null = none or it failed to load. */
     val lora: LoraChoice? = null,
     val loadWarning: String? = null,

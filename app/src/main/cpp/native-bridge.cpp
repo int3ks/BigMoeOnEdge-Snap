@@ -412,7 +412,23 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeLoadModel(
 {
     const ScopedCpuMask cpu_mask_scope; // the cores chosen in Settings, for this call's threads
     bmoe::load_progress_clear(); // a poll before Session::open reports must not show the last load's end
-    const std::string model_path = from_bytes(env, j_model_path);
+    // "<model>\n<extra shard>…": an attached engram (per-layer embedding table) is the model's second split part,
+    // given by path instead of by the -0000N-of- naming (llama_model_load_from_splits).
+    const std::string model_arg = from_bytes(env, j_model_path);
+    std::vector<std::string> extra_shards;
+    std::string model_path;
+    {
+        size_t start = 0;
+        while (start <= model_arg.size()) {
+            const size_t nl = model_arg.find('\n', start);
+            const std::string part = model_arg.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+            if (!part.empty()) {
+                if (model_path.empty()) model_path = part; else extra_shards.push_back(part);
+            }
+            if (nl == std::string::npos) break;
+            start = nl + 1;
+        }
+    }
     if (model_path.empty()) return to_bytes(env, "model path is empty");
     if (j_ints == nullptr || env->GetArrayLength(j_ints) < I_COUNT ||
         j_floats == nullptr || env->GetArrayLength(j_floats) < F_COUNT) {
@@ -447,6 +463,7 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeLoadModel(
 
     bmoe::SessionConfig cfg;
     cfg.model_path = model_path;
+    cfg.extra_shards = extra_shards;
     cfg.n_ctx = std::max<int>(256, iv[I_N_CTX]);
     cfg.n_batch = std::clamp<int>(iv[I_N_BATCH], 1, cfg.n_ctx);
     cfg.n_ubatch = std::clamp<int>(iv[I_N_UBATCH], 0, cfg.n_batch);

@@ -48,6 +48,9 @@ data class PendingLoad(
 data class ModelsUiState(
     val models: List<ModelFile> = emptyList(),
     val drafts: List<ModelFile> = emptyList(),
+    /** Engram table files (Models folder / registered paths) and the one attached to each model. */
+    val engrams: List<ModelFile> = emptyList(),
+    val modelEngrams: Map<String, String> = emptyMap(),
     val incompleteImports: List<com.bigmoe.onedge.core.IncompleteModelImport> = emptyList(),
     val modelDrafts: Map<String, String> = emptyMap(),
     /** LoRA adapters in app storage, and the one attached to each model (with its strength). */
@@ -153,6 +156,8 @@ class ModelViewModel(
             val incomplete = modelManager.listIncompleteImports()
             val list = modelManager.listModels()
             val drafts = modelManager.listDrafts()
+            val engrams = modelManager.listEngrams()
+            val engramLinks = list.mapNotNull { model -> modelManager.engramForModel(model.path)?.let { model.path to it } }.toMap()
             val links = list.mapNotNull { model -> modelManager.draftForModel(model.path)?.let { model.path to it } }.toMap()
             val loras = modelManager.listLoras()
             val loraLinks = list.mapNotNull { model -> modelManager.loraForModel(model.path)?.let { model.path to it } }.toMap()
@@ -172,7 +177,7 @@ class ModelViewModel(
             val storageSpace = archive?.storageSpace().orEmpty()
             _uiState.update {
                 it.copy(
-                    models = list, drafts = drafts, incompleteImports = incomplete, modelDrafts = links, loras = loras,
+                    models = list, drafts = drafts, engrams = engrams, modelEngrams = engramLinks, incompleteImports = incomplete, modelDrafts = links, loras = loras,
                     modelLoras = loraLinks, modelMmprojs = mmprojLinks, modelKvTypes = kvTypes, modelSpecs = specs, modelSamplingPresets = samplingPresets, modelMemoryOptions = memoryOptions,
                     modelFolder = folder?.path, modelFolderFiles = folderFiles, modelFolderReadable = folderReadable,
                     archiveSources = archiveSources, archiveEntries = archiveEntries,
@@ -788,6 +793,68 @@ class ModelViewModel(
     }
 
     fun cancelMtpStrip() { mtpStripCancel = true }
+
+    /** Attaches an engram table to a model (null detaches); it loads as the model's second part from then on. */
+    fun attachEngram(modelPath: String, enginePath: String?) {
+        viewModelScope.launch {
+            runCatching { modelManager.attachEngram(modelPath, enginePath) }
+                .onSuccess {
+                    _uiState.update { it.copy(message = if (enginePath == null) "Detached the engram table." else "Attached ${File(enginePath).name}. It loads together with this model.") }
+                    refresh()
+                }
+                .onFailure { e -> _uiState.update { it.copy(message = "Engram not attached: ${e.message}") } }
+        }
+    }
+
+    /** Check / split off a model's engram table: what the dialog on the Models page shows. */
+    data class EngramSplitUi(
+        val path: String,
+        val plan: com.bigmoe.onedge.core.Engram.Plan? = null,
+        val running: Boolean = false,
+        val progress: Float = 0f,
+        val result: String? = null,
+        val error: String? = null
+    )
+
+    private val _engramSplit = MutableStateFlow<EngramSplitUi?>(null)
+    val engramSplit: StateFlow<EngramSplitUi?> = _engramSplit.asStateFlow()
+    @Volatile private var engramSplitCancel = false
+
+    fun checkEngram(path: String) {
+        if (_engramSplit.value?.running == true) return
+        _engramSplit.value = EngramSplitUi(path)
+        viewModelScope.launch {
+            val plan = withContext(Dispatchers.IO) { runCatching { com.bigmoe.onedge.core.Engram.plan(File(path)) } }
+            _engramSplit.value = EngramSplitUi(path, plan = plan.getOrNull(), error = plan.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName })
+        }
+    }
+
+    /** Writes "<name>-noEngram.gguf" and "<name>-engram-<TYPE>.gguf" next to the model and attaches the table to the first. */
+    fun splitEngram(path: String) {
+        if (_engramSplit.value?.running == true) return
+        engramSplitCancel = false
+        _engramSplit.value = EngramSplitUi(path, running = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val p = runCatching { com.bigmoe.onedge.core.Engram.plan(File(path)) }.getOrElse { e ->
+                _engramSplit.value = EngramSplitUi(path, error = e.message ?: e.javaClass.simpleName)
+                return@launch
+            }
+            _engramSplit.value = EngramSplitUi(path, plan = p, running = true)
+            var last = -1
+            val err = com.bigmoe.onedge.core.Engram.split(p, progress = { f ->
+                val pct = (f * 1000).toInt()
+                if (pct != last) { last = pct; _engramSplit.update { it?.copy(progress = f) } }
+            }, cancelled = { engramSplitCancel })
+            if (err == null) runCatching { modelManager.attachEngram(p.trunk.path, p.table.path) }
+            _engramSplit.value = EngramSplitUi(path, plan = p, error = err,
+                result = if (err == null) "${p.trunk.name} + ${p.table.name}" else null)
+            if (err == null) refresh()
+        }
+    }
+
+    fun cancelEngramSplit() { engramSplitCancel = true }
+
+    fun dismissEngramSplit() { if (_engramSplit.value?.running != true) _engramSplit.value = null }
 
     fun dismissMtpStrip() { if (_mtpStrip.value?.running != true) _mtpStrip.value = null }
 

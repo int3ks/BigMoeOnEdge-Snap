@@ -44,7 +44,7 @@ struct GgufOffsets {
 // Parse `path` with no_alloc (metadata only, no tensor data read into RAM) and collect
 // the offset of every tensor — across every shard when `path` is the first file of a
 // split set. Returns ok=false if any file cannot be opened as gguf or a shard is missing.
-GgufOffsets read_gguf_offsets(const char * path);
+GgufOffsets read_gguf_offsets(const char * path, const std::vector<std::string> * extra_shards = nullptr);
 
 // The handful of model metadata needed BEFORE the model is loaded: the architecture (to
 // build arch-prefixed metadata keys) and the MoE expert counts. Read via the public gguf
@@ -70,6 +70,7 @@ struct GgufMeta {
     GgufModelInfo info;
     bool ok = false; // both parses' ok, from the single underlying open
 };
-GgufMeta read_gguf_meta(const char * path);
+// [extra_shards]: the further split parts by path (see SessionConfig::extra_shards); null/empty = by name.
+GgufMeta read_gguf_meta(const char * path, const std::vector<std::string> * extra_shards = nullptr);
 
 } // namespace bmoe

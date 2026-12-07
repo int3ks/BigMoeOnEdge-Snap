@@ -445,6 +445,11 @@ fun ModelScreen(
                         mtpPicker.launch(arrayOf("application/octet-stream", "*/*"))
                     },
                     onCheckMtp = { viewModel.checkMtp(model.path) },
+                    engrams = ui.engrams,
+                    attachedEngram = ui.modelEngrams[model.path],
+                    onAttachEngram = { viewModel.attachEngram(model.path, it) },
+                    onCheckEngram = { viewModel.checkEngram(model.path) },
+                    onSplitEngram = { viewModel.splitEngram(model.path) },
                     onRemoveMtp = { viewModel.removeMtp(model.path) },
                     onRename = { viewModel.rename(model.path, it) },
                     loras = ui.loras,
@@ -542,6 +547,8 @@ fun ModelScreen(
     ui.pendingLoad?.let { pending -> PendingLoadDialog(viewModel, pending) }
     val mtpStrip by viewModel.mtpStrip.collectAsState()
     mtpStrip?.let { MtpStripDialog(it, viewModel) }
+    val engramSplit by viewModel.engramSplit.collectAsState()
+    engramSplit?.let { EngramSplitDialog(it, viewModel) }
     addSource?.let { (initialName, path) ->
         var name by remember(path) { mutableStateOf(initialName) }
         AlertDialog(
@@ -840,6 +847,9 @@ private fun ModelStatusSection(
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
+                    info.engramPath?.let {
+                        Text(com.bigmoe.onedge.core.t("Engram table: {0}", it.substringAfterLast('/')), style = MaterialTheme.typography.bodySmall)
+                    }
                     info.lora?.let {
                         Text(
                             "LoRA adapter: ${it.path.substringAfterLast('/')} • strength " + String.format(java.util.Locale.US, "%.2f", it.scale),
@@ -908,6 +918,11 @@ private fun ModelRow(
     onPickDraft: () -> Unit,
     onCheckMtp: () -> Unit,
     onRemoveMtp: () -> Unit,
+    engrams: List<ModelFile>,
+    attachedEngram: String?,
+    onAttachEngram: (String?) -> Unit,
+    onCheckEngram: () -> Unit,
+    onSplitEngram: () -> Unit,
     onRename: (String) -> Unit,
     loras: List<ModelFile>,
     attachedLora: com.bigmoe.onedge.core.LoraChoice?,
@@ -1042,9 +1057,15 @@ private fun ModelRow(
                         com.bigmoe.onedge.core.MtpStrip.head(java.io.File(model.path))
                     }
                 }
+                val engramInfo by androidx.compose.runtime.produceState<com.bigmoe.onedge.core.Engram.Info?>(null, model.path) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.bigmoe.onedge.core.Engram.inspect(java.io.File(model.path))
+                    }
+                }
                 com.bigmoe.onedge.ui.settings.SideBySide(
                     { DrafterRow(settings.copy(spec = effectiveSpec), drafts, attachedName, onAttachDraft, onPickDraft, mtpHead, onCheckMtp, onRemoveMtp) },
                     { MmprojRow(projectors, attachedMmproj, isLoaded, onAttachMmproj, onPickMmproj) },
+                    { EngramRow(engramInfo, engrams, attachedEngram, isLoaded, onAttachEngram, onCheckEngram, onSplitEngram) },
                     { LoraRow(loras, attachedLora, isLoaded, onAttachLora, onPickLora, onLoraScale) },
                     tiles = true,
                     // Short rows (a name and a button): three fit on a phone held sideways.
@@ -1244,6 +1265,57 @@ private fun MtpStripDialog(state: ModelViewModel.MtpStripUi, viewModel: ModelVie
         dismissButton = {
             if (!state.running && state.result == null && state.error == null && state.plan != null)
                 TextButton(onClick = { viewModel.dismissMtpStrip() }) { Text(t("Close")) }
+        }
+    )
+}
+
+/** Check / Split off the engram table: the two new files, their sizes, free space, the copy's progress, the result. */
+@Composable
+private fun EngramSplitDialog(state: ModelViewModel.EngramSplitUi, viewModel: ModelViewModel) {
+    fun gb(b: Long) = String.format(java.util.Locale.US, "%.2f GB", b / 1e9)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { viewModel.dismissEngramSplit() },
+        title = { Text(t("Engram table")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val p = state.plan
+                when {
+                    p == null && state.error == null -> Text(t("Reading the model's header…"))
+                    p != null -> {
+                        Text(t("Table: {0}, {1}", p.type, gb(p.tableBytes)))
+                        Text(t("Model without table: {0} ({1})", p.trunk.name, gb(p.trunkBytes)))
+                        Text(t("Table file: {0} ({1})", p.table.name, gb(p.tableFileBytes)))
+                        if (p.shards.size > 1) Text(t("{0} parts become two files.", p.shards.size))
+                        Text(
+                            t("Free here: {0}", gb(p.freeBytes)) + if (p.enoughSpace) "" else " • " + t("not enough"),
+                            color = if (p.enoughSpace) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            t("The model stays as it is. The table is attached to the new model; any other table file of the same model can be attached instead."),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (state.running) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                    Text("${(state.progress * 100).toInt()} %", style = MaterialTheme.typography.bodySmall)
+                }
+                state.result?.let { Text(t("Done: {0}", it), color = MaterialTheme.colorScheme.primary) }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            val p = state.plan
+            when {
+                state.running -> TextButton(onClick = { viewModel.cancelEngramSplit() }) { Text(t("Cancel")) }
+                p != null && state.result == null && state.error == null && p.enoughSpace && !p.trunk.exists() && !p.table.exists() ->
+                    TextButton(onClick = { viewModel.splitEngram(state.path) }) { Text(t("Split off")) }
+                else -> TextButton(onClick = { viewModel.dismissEngramSplit() }) { Text(t("Close")) }
+            }
+        },
+        dismissButton = {
+            if (!state.running && state.result == null && state.error == null && state.plan != null)
+                TextButton(onClick = { viewModel.dismissEngramSplit() }) { Text(t("Close")) }
         }
     )
 }

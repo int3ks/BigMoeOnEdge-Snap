@@ -1100,7 +1100,7 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
     bool gguf_meta_read = false;
     auto meta = [&]() -> const GgufMeta & {
         if (!gguf_meta_read) {
-            gguf_meta = read_gguf_meta(cfg.model_path.c_str());
+            gguf_meta = read_gguf_meta(cfg.model_path.c_str(), &cfg.extra_shards);
             gguf_meta_read = true;
         }
         return gguf_meta;
@@ -1173,7 +1173,15 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
         load_progress_set(LoadStep::Model, p);
         return !load_cancel_requested(); // false makes llama.cpp give the load up
     };
-    llama_model * model = llama_model_load_from_file(cfg.model_path.c_str(), mparams);
+    llama_model * model = nullptr;
+    if (cfg.extra_shards.empty()) {
+        model = llama_model_load_from_file(cfg.model_path.c_str(), mparams);
+    } else {
+        // An attached engram: the parts by path, so one table file can serve several quants of a model.
+        std::vector<const char *> parts{cfg.model_path.c_str()};
+        for (const std::string & p : cfg.extra_shards) parts.push_back(p.c_str());
+        model = llama_model_load_from_splits(parts.data(), parts.size(), mparams);
+    }
     if (!model) return fail("failed to load model: " + cfg.model_path);
     im.model.reset(model);
 

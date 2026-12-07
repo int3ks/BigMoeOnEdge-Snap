@@ -40,6 +40,8 @@ class EngineController(
     private val specProvider: suspend (modelPath: String) -> SpecSource? = { null },
     /** NPU prefill and expert cache chosen on a model's card; null fields = the requested (global) setting applies. */
     private val memoryOptionsProvider: suspend (modelPath: String) -> ModelMemoryOptions = { ModelMemoryOptions() },
+    /** The engram table attached to a model (Models page): loaded as the model's second split part; null = none. */
+    private val engramProvider: suspend (modelPath: String) -> String? = { null },
     /** Decoding preset chosen on a model's card; null = Settings → Decoding applies. Used per chat turn, no reload. */
     private val samplingPresetProvider: suspend (modelPath: String) -> SamplingPreset? = { null },
     /** KV snapshots on disk (chat switch, reload, app restart without a new prefill); null = never. */
@@ -316,9 +318,28 @@ class EngineController(
             // MTP with neither a drafter nor the model's own head (none, or removed: a trunk-only GGUF): load without it
             // instead of failing; the model's status then says guess ahead is off.
             var mtpNote: String? = null
+            // Engram (Qwen4's per-layer embedding table as a file of its own): the attached table becomes part 2 of 2,
+            // passed to the engine by path ("<part 1>\n<table>"). A model that keeps its own table ignores one attached.
+            val engramPath = runCatching { engramProvider(modelPath) }.getOrNull()
+            val engramInfo = Engram.inspect(file)
+            var enginePath = modelPath
+            var engramUsed: String? = null
+            if (engramInfo?.needsTable == true && engramPath == null) {
+                val msg = "This model's engram table is a file of its own: attach one on the model's card (Engram)."
+                _state.value = EngineState.Failed(modelPath, msg)
+                return@withLock msg
+            }
+            if (engramPath != null) {
+                if (engramInfo?.inside == true) {
+                    mtpNote = "The model keeps its own engram table: the attached one was not used."
+                } else {
+                    enginePath = modelPath + "\n" + engramPath
+                    engramUsed = engramPath
+                }
+            }
             if (requested.spec == SpecSource.MTP && !wantsSeparateDraft && MtpStrip.head(file)?.present == false) {
                 requested = requested.copy(spec = SpecSource.OFF)
-                mtpNote = "MTP is on, but this model has no MTP head and no drafter is attached: loaded without MTP."
+                mtpNote = listOfNotNull(mtpNote, "MTP is on, but this model has no MTP head and no drafter is attached: loaded without MTP.").joinToString("\n")
             }
             // A separate MTP sidecar must not disable streaming for the target MoE model. Keep the
             // normal auto policy: MoE target experts stream from storage; the independent sidecar
@@ -353,7 +374,7 @@ class EngineController(
                 val requestedAddOns = RequestedAddOns(config, requestedConfig, kvType, activeLora, mmprojPath, if (wantsSeparateDraft) draftPath else null, modelSpec, memoryOptions)
                 var warning: String? = mtpNote
                 var error = try {
-                    backend.load(modelPath, activeConfig, csv, mmprojPath, activeDraftPath, activeLora)
+                    backend.load(enginePath, activeConfig, csv, mmprojPath, activeDraftPath, activeLora)
                 } catch (e: UnsatisfiedLinkError) {
                     "Native engine library failed to load: ${e.message}"
                 } catch (e: Throwable) {
@@ -369,7 +390,7 @@ class EngineController(
                 if (error != null && !cancelled() && !npuStuck && activeConfig.kvCacheType != KvCacheType.F16) {
                     val f16 = activeConfig.copy(kvCacheType = KvCacheType.F16)
                     val withF16 = try {
-                        backend.load(modelPath, f16, csv, mmprojPath, activeDraftPath, activeLora)
+                        backend.load(enginePath, f16, csv, mmprojPath, activeDraftPath, activeLora)
                     } catch (e: Throwable) {
                         "Unexpected error while retrying with an F16 KV cache: ${e.message ?: e.javaClass.simpleName}"
                     }
@@ -384,7 +405,7 @@ class EngineController(
                 // and say so, rather than claiming the adapter is active.
                 if (error != null && !cancelled() && !npuStuck && activeLora != null) {
                     val withoutLora = try {
-                        backend.load(modelPath, activeConfig, csv, mmprojPath, activeDraftPath, null)
+                        backend.load(enginePath, activeConfig, csv, mmprojPath, activeDraftPath, null)
                     } catch (e: Throwable) {
                         "Unexpected error while retrying without the LoRA adapter: ${e.message ?: e.javaClass.simpleName}"
                     }
@@ -402,7 +423,7 @@ class EngineController(
                     val draftError = error
                     val plainConfig = activeConfig.copy(spec = SpecSource.OFF)
                     val plainError = try {
-                        backend.load(modelPath, plainConfig, csv, mmprojPath, null, activeLora)
+                        backend.load(enginePath, plainConfig, csv, mmprojPath, null, activeLora)
                     } catch (e: Throwable) {
                         "Unexpected error while retrying without the MTP draft: ${e.message ?: e.javaClass.simpleName}"
                     }
@@ -449,6 +470,7 @@ class EngineController(
                         mmprojPath = mmprojPath,
                         config = activeConfig,
                         draftModelPath = activeDraftPath,
+                        engramPath = engramUsed,
                         lora = activeLora,
                         loadWarning = warning,
                         npuPrefillReady = info["npu_prefill"] == "ready",
