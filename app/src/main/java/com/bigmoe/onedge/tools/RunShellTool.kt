@@ -115,6 +115,8 @@ class RunShellTool(
         val root = sharedWorkspaceRoot() ?: return null
         return try {
             environmentFile(root)?.takeIf { it.isFile }?.readText()?.trim()?.take(400)?.ifEmpty { null }
+                // Every model reaches for /tmp first; Termux has none it may write. Said once, in a few tokens.
+                ?.let { "$it. Save files for the user in the workspace (the default cwd); for scratch files use \$TMPDIR, not /tmp" }
         } catch (_: Exception) {
             null
         }
@@ -224,7 +226,7 @@ class RunShellTool(
 
         try {
             val outcome: Outcome = coroutineScope {
-                val run = async { backend.run(WRAPPER, dir.path, seconds * 1000L, listOf("bmoe-run", command, runDir.path, id)) }
+                val run = async { backend.run(WRAPPER, dir.path, seconds * 1000L, listOf("bmoe-run", withTermuxTmp(command), runDir.path, id)) }
                 val startedAt = System.currentTimeMillis()
                 var started = false
                 var finishedAt: Long? = null
@@ -375,6 +377,16 @@ class RunShellTool(
         private const val ENVIRONMENT_MAX_AGE_MS = 24 * 3600_000L
 
         /** One line: what Termux offers for the system prompt. */
+        /** Termux's own temp folder: Android's /tmp does not exist for apps. */
+        internal const val TERMUX_TMP = "/data/data/com.termux/files/usr/tmp"
+        private val SLASH_TMP = Regex("""(?<![\w./~$-])/tmp(?=[/\s'"`;|&)]|$)""")
+
+        /**
+         * A model's /tmp (cat > /tmp/x.py, python3 /tmp/x.py) points at Termux's temp folder instead, written out in
+         * full so it also works inside a quoted here-document, where $TMPDIR would stay literal.
+         */
+        internal fun withTermuxTmp(command: String): String = SLASH_TMP.replace(command, TERMUX_TMP)
+
         internal const val ENVIRONMENT_PROBE =
             "a=\$(uname -m)\n" +
                 "p=\$(command -v python3 >/dev/null 2>&1 && python3 --version 2>&1 || echo 'python3 not installed')\n" +

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **/tmp works in Termux commands.** Models write scratch files to /tmp (`cat > /tmp/mk.py <<'EOF'`, `python3 /tmp/mk.py`), which Termux cannot write ("Permission denied"). A /tmp path in a command now points at Termux's own temp folder (written out in full, so it also works inside a quoted here-document), and the Termux note in the system prompt says to save the user's files in the workspace and use $TMPDIR for scratch files.
+
 - **The agent knows the installed Python modules; a gone working folder is named.** The Termux note in the system prompt now also lists the importable modules an agent reaches for, by what they do ("fpdf (PDF) docx (Word) openpyxl (Excel) PIL (images) requests (web) bs4 (HTML) markdown"), so a small model takes fpdf instead of trying ReportLab; about 20 tokens, and the note only changes when something is installed. A command whose working folder no longer exists now gets "the working folder … no longer exists … use the workspace root" instead of Python's bare FileNotFoundError from getcwd.
 
 - **Install agent tools: lxml from Termux, one package at a time, a summary.** pip failed on python-docx, whose lxml it tried to compile ("libxml2 and libxslt development packages"), and that stopped all pip packages. Now lxml comes as Termux's `python-lxml`, each apt and pip package is installed on its own (one failure no longer stops the rest), and the output ends with one line per module: ok / missing.
