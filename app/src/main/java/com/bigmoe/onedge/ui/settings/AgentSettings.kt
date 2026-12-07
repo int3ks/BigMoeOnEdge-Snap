@@ -1,6 +1,8 @@
 package com.bigmoe.onedge.ui.settings
 
 import android.content.ClipData
+import androidx.compose.material.icons.filled.ContentCopy
+import com.bigmoe.onedge.core.t
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -125,10 +127,24 @@ internal fun AgentAndTermuxSection(settings: EngineSettings, viewModel: Settings
     CommandLine(context, "termux-setup-storage", "lets Termux use shared storage, and so the workspace")
     CommandLine(context, TermuxApi.ALLOW_EXTERNAL_APPS_COMMAND, "allows other apps (this one) to send commands")
     CommandLine(context, "ln -s ~/storage/shared/BigMoe/workspace ~/bigmoe", "optional: the workspace as ~/bigmoe")
+    // What an agent needs again and again, installed once, so the model does not spend rounds (and errors) on it.
+    // Termux packages where pip would have to compile (Pillow), pure-Python packages from pip.
+    CommandLine(context, AGENT_TOOLS_COMMAND, "optional, recommended: Python and what the AI often needs (PDF, Word/Excel, web, images, archives)")
 
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = { viewModel.testTermux() }, enabled = installed && permitted && ws.shared && testResult != "Running…") {
-        Text("Test Termux")
+    val idle = testResult != "Running…" && testResult?.startsWith("Installing") != true
+    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.bigmoe.onedge.ui.common.Tip("Runs a short command in Termux and shows what it found") {
+            OutlinedButton(onClick = { viewModel.testTermux() }, enabled = installed && permitted && ws.shared && idle) {
+                Text("Test Termux")
+            }
+        }
+        // After the first two lines above (storage, allow-external-apps) the app can install the rest itself.
+        com.bigmoe.onedge.ui.common.Tip("Installs Python, PDF, Word/Excel and web tools in Termux, so the AI need not") {
+            OutlinedButton(onClick = { viewModel.installAgentTools() }, enabled = installed && permitted && ws.shared && idle) {
+                Text("Install agent tools")
+            }
+        }
     }
     testResult?.let {
         Text(
@@ -153,12 +169,29 @@ private fun StatusLine(label: String, ok: Boolean) {
 
 @Composable
 private fun CommandLine(context: Context, command: String, what: String) {
-    TextButton(onClick = { copyText(context, command) }, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            "$command\n— $what",
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.fillMaxWidth()
-        )
+    // The command and what it does, with a copy button beside it (a tap on the text copies too).
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        TextButton(onClick = { copyText(context, command) }, modifier = Modifier.weight(1f)) {
+            Text(
+                "$command\n— ${t(what)}",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        com.bigmoe.onedge.ui.common.Tip("Copy the command, then paste it in Termux") {
+            androidx.compose.material3.IconButton(onClick = { copyText(context, command) }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.ContentCopy, contentDescription = t("Copy"))
+            }
+        }
     }
 }
+
+
+/** Settings → Agent → Termux: the one-line install of the tools an agent keeps needing. */
+internal const val AGENT_TOOLS_COMMAND =
+    "pkg update -y && pkg install -y python python-pip python-pillow git curl wget jq zip unzip && " +
+        "pip install fpdf2 requests beautifulsoup4 markdown openpyxl python-docx"

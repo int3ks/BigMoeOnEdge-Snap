@@ -52,7 +52,9 @@ class RunShellTool(
     private val backend: ShellBackend,
     private val workspace: Workspace,
     private val sharedWorkspaceRoot: () -> File?,
-    private val timing: Timing = Timing()
+    private val timing: Timing = Timing(),
+    /** Files a command creates or changes in the workspace become chat files, like those of the file tools. */
+    private val registry: ArtifactRegistry? = null
 ) : Tool {
     /**
      * [startGraceMs]: how long Termux may take to start a command (its pid file appears) before the app reports that
@@ -141,12 +143,36 @@ class RunShellTool(
         return found
     }
 
+    /** Workspace files with their modification time (the app's own folder and hidden folders left out; bounded). */
+    private fun snapshot(root: File): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        root.walkTopDown()
+            .onEnter { it == root || !it.name.startsWith(".") }
+            .maxDepth(SNAPSHOT_DEPTH)
+            .filter { it.isFile }
+            .take(SNAPSHOT_MAX_FILES)
+            .forEach { out[it.path] = it.lastModified() }
+        return out
+    }
+
+    /** Files that are new or changed since [before] become (or refresh) the chat's files. */
+    private suspend fun reportChanges(root: File, before: Map<String, Long>, ctx: ToolContext) {
+        val reg = registry ?: return
+        for ((path, modified) in snapshot(root)) {
+            val old = before[path]
+            if (old == modified) continue
+            val rel = workspace.relative(File(path))
+            if (old == null) reg.created(ctx, rel) else reg.updated(rel)
+        }
+    }
+
     override fun confirmation(arguments: JSONObject): ConfirmationRequest {
         val cwd = arguments.optString("cwd").ifBlank { "workspace" }
         return ConfirmationRequest(
             title = "Run in Termux?",
             message = "$ ${arguments.optString("command")}\n\nFolder: $cwd\n\nThe command runs with all of Termux's rights: " +
-                "it can change or delete files in Termux and in shared storage, and use the network."
+                "it can change or delete files in Termux and in shared storage, and use the network.\n\n" +
+                "To stop being asked: Settings → Agent → Approval → \"Allow everything without asking\"."
         )
     }
 
@@ -187,6 +213,7 @@ class RunShellTool(
         val abandonFile = File(runDir, "$id.abandon")
         val label = describe(arguments)
         val startedWall = System.currentTimeMillis()
+        val before = if (registry != null && ctx.sessionId.isNotEmpty()) snapshot(root) else null
         var endNote = "app closed or crashed" // replaced on every normal way out
 
         // Keeps Termux awake for the rest of the agent run (released in onRunFinished). Best effort: when Termux does
@@ -271,6 +298,7 @@ class RunShellTool(
             }
             throw e
         } finally {
+            if (before != null) runCatching { reportChanges(root, before, ctx) }
             archive(runDir, id, logFile, command, dir, startedWall, endNote)
             pidFile.delete()
             logFile.delete()
@@ -332,6 +360,8 @@ class RunShellTool(
     }
 
     companion object {
+        private const val SNAPSHOT_DEPTH = 4
+        private const val SNAPSHOT_MAX_FILES = 5000
         const val DEFAULT_TIMEOUT_S = 120
         const val MAX_TIMEOUT_S = 1800
         private const val GRACE_MS = 15_000L

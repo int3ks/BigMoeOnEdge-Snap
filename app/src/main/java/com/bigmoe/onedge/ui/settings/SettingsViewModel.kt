@@ -33,7 +33,8 @@ class SettingsViewModel(
     /** (Termux installed, RUN_COMMAND permission granted); cheap, read when the Termux section is shown. */
     private val termuxStatus: () -> Pair<Boolean, Boolean> = { false to false },
     /** Runs a harmless command through run_shell and returns what the model would see. */
-    private val termuxTest: suspend () -> String = { "Termux is not available in this build." }
+    private val termuxTest: suspend () -> String = { "Termux is not available in this build." },
+    private val termuxInstall: suspend () -> String = { "Termux is not available in this build." }
 ) : ViewModel() {
 
     /** null until the first DataStore read finished, so the screen never seeds text fields with defaults. */
@@ -232,6 +233,11 @@ class SettingsViewModel(
     fun termuxInstalledAndPermitted(): Pair<Boolean, Boolean> = termuxStatus()
     private val _termuxTestResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val termuxTestResult: StateFlow<String?> = _termuxTestResult
+    fun installAgentTools() = launch {
+        _termuxTestResult.value = "Installing… (a few minutes; Termux shows it in its notification)"
+        _termuxTestResult.value = try { termuxInstall() } catch (e: Exception) { "Error: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
     fun testTermux() = launch {
         _termuxTestResult.value = "Running…"
         _termuxTestResult.value = try { termuxTest() } catch (e: Exception) { "Error: ${e.message ?: e.javaClass.simpleName}" }

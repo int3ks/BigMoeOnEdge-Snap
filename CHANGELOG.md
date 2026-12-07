@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Termux: files land in Chat files, agent tools in one go.** Files a Termux command creates or changes in the workspace (a PDF, say) now show up in the chat's files, like those of the file tools (a before/after look at the workspace, hidden folders left out). Settings → Agent → Termux: every setup line has a copy button, a new line installs what an agent keeps needing (python, pip, Pillow, git, curl, wget, jq, zip / fpdf2, requests, beautifulsoup4, markdown, openpyxl, python-docx), and once Termux takes commands the **Install agent tools** button runs it from the app. The "Run in Termux?" dialog says where to stop being asked (Settings → Agent → Approval).
+
 - **app_help is sparing with the context.** It returned the 4 best passages of up to 1800 characters each (about 2,400 characters per call, often several calls per answer). Now at most 3, only those scoring at least half as well as the best, each cut to the 600-character window around the query's words (about 1,000 characters per call). `tools/HelpTool.kt`.
 
 - **Continue replaces a half answer.** When the stop cut off an answer, Continue removes that half answer (its reasoning still goes into the note) and the model writes the answer anew, instead of the chat showing the beginning twice. Tool calls and results stay. `ChatRepository.removeMessages`.

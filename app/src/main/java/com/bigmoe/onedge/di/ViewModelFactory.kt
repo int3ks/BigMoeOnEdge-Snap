@@ -36,6 +36,24 @@ class AppViewModelFactory(
                 apiServer = container.apiServerController,
                 workspaceSwitcher = container.workspaceSwitcher,
                 termuxStatus = { container.termuxBridge.isInstalled() to container.termuxBridge.hasPermission() },
+                termuxInstall = {
+                    // Settings → Agent → Termux → Install agent tools: the same one-line install as the copy line,
+                    // run by the app through Termux (a few minutes on the first run).
+                    val tool = container.toolManager.getTool("run_shell")
+                    if (tool == null) "run_shell is not registered." else try {
+                        val out = tool.execute(
+                            org.json.JSONObject()
+                                .put("command", com.bigmoe.onedge.ui.settings.AGENT_TOOLS_COMMAND)
+                                .put("timeout_seconds", com.bigmoe.onedge.tools.RunShellTool.MAX_TIMEOUT_S)
+                        )
+                        val root = container.workspace.rootDir.takeIf { container.workspaceLocation.isShared(it) }
+                        val env = if (root != null) (tool as? com.bigmoe.onedge.tools.RunShellTool)?.refreshEnvironment(root, force = true) else null
+                        val tail = out.lines().takeLast(12).joinToString("\n")
+                        if (env != null) "$tail\n\nThe agent is told: $env" else tail
+                    } catch (e: com.bigmoe.onedge.tools.ToolInputException) {
+                        "Error: ${e.message}"
+                    }
+                },
                 termuxTest = {
                     val tool = container.toolManager.getTool("run_shell")
                     if (tool == null) "run_shell is not registered." else try {

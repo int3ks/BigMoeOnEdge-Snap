@@ -212,7 +212,7 @@ class AppContainer(private val context: Context) {
             registerTool(
                 com.bigmoe.onedge.tools.RunShellTool(termuxBridge, workspace, {
                     workspace.rootDir.takeIf { workspaceLocation.isShared(it) }
-                })
+                }, registry = artifactRepository)
             )
         }
     }
