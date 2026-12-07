@@ -114,7 +114,7 @@ class RunShellTool(
     override fun promptNote(): String? {
         val root = sharedWorkspaceRoot() ?: return null
         return try {
-            environmentFile(root)?.takeIf { it.isFile }?.readText()?.trim()?.take(300)?.ifEmpty { null }
+            environmentFile(root)?.takeIf { it.isFile }?.readText()?.trim()?.take(400)?.ifEmpty { null }
         } catch (_: Exception) {
             null
         }
@@ -379,7 +379,12 @@ class RunShellTool(
             "a=\$(uname -m)\n" +
                 "p=\$(command -v python3 >/dev/null 2>&1 && python3 --version 2>&1 || echo 'python3 not installed')\n" +
                 "q=\$(command -v pip >/dev/null 2>&1 && echo \"pip \$(pip --version 2>/dev/null | cut -d' ' -f2)\" || echo 'pip not installed')\n" +
-                "echo \"arch \$a, \$p, \$q, shell bash \${BASH_VERSION%%(*}\"\n"
+                // The Python modules an agent reaches for that are importable, named by what they do, so a model
+                // takes these (fpdf for PDF) instead of trying others it remembers. About 20 tokens in the prompt,
+                // and the note only changes when something is installed or removed.
+                "m=\$(for x in fpdf:PDF docx:Word openpyxl:Excel PIL:images requests:web bs4:HTML markdown:markdown; do " +
+                "python3 -c \"import \${x%%:*}\" 2>/dev/null && printf '%s (%s) ' \"\${x%%:*}\" \"\${x#*:}\"; done)\n" +
+                "echo \"arch \$a, \$p, \$q, shell bash \${BASH_VERSION%%(*}\${m:+; Python modules: \$m}\"\n"
         private const val HISTORY_KEEP = 50
         private const val HISTORY_OUTPUT_BYTES = 200_000
         /** Same limit Termux has for its own answer. */
@@ -399,6 +404,11 @@ class RunShellTool(
                 // and as little noise as possible: no progress bars, no colours.
                 "export PYTHONUNBUFFERED=1 PIP_NO_INPUT=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_PROGRESS_BAR=off " +
                 "PIP_NO_COLOR=1 NO_COLOR=1 DEBIAN_FRONTEND=noninteractive\n" +
+                // A working folder that no longer exists (a model removed it in an earlier step) makes Python fail with a
+                // bare FileNotFoundError from getcwd: say it plainly instead.
+                "if ! cd \"\$PWD\" 2>/dev/null || ! ls . >/dev/null 2>&1; then " +
+                "echo \"the working folder \$PWD no longer exists or cannot be read: use the workspace root (cwd empty)\" | tee -a \"\$2/\$3.log\" >&2; " +
+                "echo 2 > \"\$2/\$3.rc.tmp\" && mv -f \"\$2/\$3.rc.tmp\" \"\$2/\$3.rc\"; rm -f \"\$2/\$3.pid\"; exit 2; fi\n" +
                 "bash -c \"\$1\" < /dev/null > >(tee -a \"\$2/\$3.log\") 2> >(tee -a \"\$2/\$3.log\" >&2)\n" +
                 "rc=\$?\n" +
                 "echo \$rc > \"\$2/\$3.rc.tmp\" && mv -f \"\$2/\$3.rc.tmp\" \"\$2/\$3.rc\"\n" +

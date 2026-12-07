@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **The agent knows the installed Python modules; a gone working folder is named.** The Termux note in the system prompt now also lists the importable modules an agent reaches for, by what they do ("fpdf (PDF) docx (Word) openpyxl (Excel) PIL (images) requests (web) bs4 (HTML) markdown"), so a small model takes fpdf instead of trying ReportLab; about 20 tokens, and the note only changes when something is installed. A command whose working folder no longer exists now gets "the working folder … no longer exists … use the workspace root" instead of Python's bare FileNotFoundError from getcwd.
+
 - **Install agent tools: lxml from Termux, one package at a time, a summary.** pip failed on python-docx, whose lxml it tried to compile ("libxml2 and libxslt development packages"), and that stopped all pip packages. Now lxml comes as Termux's `python-lxml`, each apt and pip package is installed on its own (one failure no longer stops the rest), and the output ends with one line per module: ok / missing.
 
 - **Test Termux says what is out of date.** It now also shows the Termux app's version (outdated below 0.118: install the current one from F-Droid or GitHub) and how many Termux packages have an update waiting; when some do, or curl is broken, it suggests "Install agent tools", which updates them first.
