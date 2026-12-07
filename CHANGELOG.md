@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Open with offers the right apps.** A PDF went out as application/octet-stream, so the chooser listed apps that take any file (Google, Termux, launchers) instead of PDF viewers. `FileKinds.mimeFor` now knows PDF, Office, OpenDocument, EPUB, audio, ZIP and APK types, and Open with falls back to Android's own type table for the rest.
+
 - **Chat files open in the right app; fpdf2 hint.** Tapping a PDF, Word/Excel file, picture, audio, video or archive in Chat files (or the workspace) now opens Android's "Open with" chooser on the file where it is, instead of the app's text viewer (a PDF showed as odd characters there) or a save dialog; the viewer's binary page has an Open with button too. Text files still open in the app. The Termux note tells a model how to call fpdf2's multi_cell (new_x="LMARGIN", new_y="NEXT"): without it a second call fails with "Not enough horizontal space to render a single character".
 
 - **/tmp works in Termux commands.** Models write scratch files to /tmp (`cat > /tmp/mk.py <<'EOF'`, `python3 /tmp/mk.py`), which Termux cannot write ("Permission denied"). A /tmp path in a command now points at Termux's own temp folder (written out in full, so it also works inside a quoted here-document), and the Termux note in the system prompt says to save the user's files in the workspace and use $TMPDIR for scratch files.

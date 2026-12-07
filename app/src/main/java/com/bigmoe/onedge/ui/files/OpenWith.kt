@@ -14,7 +14,11 @@ import java.io.File
 fun openWith(context: Context, file: File): Boolean = runCatching {
     val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     val view = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, FileKinds.mimeFor(file.name))
+        // The type decides which apps are offered (application/pdf: the PDF viewers); Android's table for the rest.
+        val known = FileKinds.mimeFor(file.name)
+        val mime = if (known != "application/octet-stream") known
+        else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: known
+        setDataAndType(uri, mime)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newRawUri(file.name, uri)
     }
