@@ -511,7 +511,8 @@ private fun InfoChip(
     }
 }
 
-/** Collapsible "Thinking" block for the model's reasoning span. Expanded while streaming. */
+/** Collapsible "Thinking" block for the model's reasoning span. Folded while streaming too: only the moving dots and
+ * a changing word show; a tap unfolds the time and the reasoning text. */
 @Composable
 private fun ThinkingBlock(
     reasoning: String,
@@ -521,7 +522,7 @@ private fun ThinkingBlock(
     modifier: Modifier = Modifier
 ) {
     val liveElapsed = if (isStreaming) rememberElapsedSince(thinkingStartedAt) else null
-    var isExpanded by remember(isStreaming) { mutableStateOf(isStreaming) }
+    var isExpanded by remember(isStreaming) { mutableStateOf(false) }
     val thinkingWord = if (isStreaming) rememberStatusWord(StatusWords.THINKING) else ""
 
     val thinkShape = RoundedCornerShape(14.dp)
@@ -538,7 +539,8 @@ private fun ThinkingBlock(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                if (isStreaming) WorkingDots()
+                else Icon(
                     imageVector = Icons.Default.Lightbulb,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
@@ -547,7 +549,7 @@ private fun ThinkingBlock(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = when {
-                        isStreaming && liveElapsed != null -> "$thinkingWord ${formatDuration(liveElapsed)}"
+                        isStreaming && isExpanded && liveElapsed != null -> "$thinkingWord ${formatDuration(liveElapsed)}"
                         isStreaming -> thinkingWord
                         thinkingMs != null && thinkingMs > 0L -> "Thought for ${formatDuration(thinkingMs)}"
                         else -> "Thinking"

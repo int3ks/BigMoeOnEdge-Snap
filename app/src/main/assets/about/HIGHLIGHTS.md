@@ -13,7 +13,7 @@ December 2026
 • Termux: files a command makes show up in Chat files; one button installs Python and the usual agent tools.
 • Tools on request: leave tools off for a short prompt; the AI asks for them (e.g. Termux for a PDF) when it needs them.
 • Synthwave colour palette (as in HeadSpark and SamTweak).
-• Livelier status while the model works: changing words ("Pondering…", "Connecting the dots…"); speed and tokens on their own line; animated 3D dots (orbit, tetrahedron, cube, helix, atom …) instead of the blinking dot.
+• Livelier status while the model works: changing words ("Pondering…", "Connecting the dots…"); speed, tokens, command output and the reasoning text folded away (tap to show); animated 3D dots (orbit, tetrahedron, cube, helix, atom …) instead of the blinking dot.
 
 November 2026 (7.x)
 • Version numbering 7.NN.

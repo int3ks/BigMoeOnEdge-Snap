@@ -541,7 +541,8 @@ fun ChatScreen(
                                         isStreaming = uiState.liveText.isNotEmpty() || uiState.liveStatus == null,
                                         reasoning = uiState.liveReasoning.ifEmpty { null },
                                         isReasoningStreaming = uiState.liveText.isEmpty(),
-                                        stats = formatStats(
+                                        // While only the reasoning streams: no changing numbers, just the folded block.
+                                        stats = if (uiState.liveText.isEmpty()) null else formatStats(
                                             uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
                                             uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
                                         ),
@@ -883,10 +884,14 @@ private fun LiveStatusRow(
     onApprove: (Boolean) -> Unit = {}
 ) {
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Folded by default: only the dots and the status. Telemetry and a command's output on tap.
+    var details by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val hasDetails = !telemetry.isNullOrBlank() || !output.isNullOrBlank() || !detail.isNullOrBlank()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = if (hasDetails) Modifier.clickable { details = !details } else Modifier
         ) {
             WorkingDots()
             val text = when (status) {
@@ -899,6 +904,15 @@ private fun LiveStatusRow(
                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            if (hasDetails) {
+                com.bigmoe.onedge.ui.common.Tip(if (details) t("Hide details") else t("Show speed, tokens and output")) {
+                    Icon(
+                        imageVector = if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
             if (approval != null) {
                 androidx.compose.material3.Button(
                     onClick = { onApprove(true) },
@@ -919,7 +933,7 @@ private fun LiveStatusRow(
                 ) { Text(if (cancelling) "Stopping…" else "Cancel", style = MaterialTheme.typography.labelMedium) }
             }
         }
-        if (!telemetry.isNullOrBlank()) {
+        if (details && !telemetry.isNullOrBlank()) {
             // Own line: in the status row a long telemetry took the whole width and squeezed the status to nothing.
             Text(
                 telemetry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
@@ -936,7 +950,7 @@ private fun LiveStatusRow(
                 maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
             )
-        } else if (!output.isNullOrBlank()) {
+        } else if (details && !output.isNullOrBlank()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -989,7 +1003,7 @@ private fun LiveStatusRow(
                     }
                 }
             }
-        } else if (!detail.isNullOrBlank()) {
+        } else if (details && !detail.isNullOrBlank()) {
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall,
