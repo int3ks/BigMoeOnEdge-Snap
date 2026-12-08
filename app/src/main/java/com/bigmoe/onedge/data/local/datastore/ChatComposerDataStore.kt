@@ -30,13 +30,17 @@ data class ChatToggles(
     val promptId: String = "",
     val help: Boolean = false,
     val wiki: Boolean = false,
-    val askUser: Boolean = false
+    val askUser: Boolean = false,
+    /** Thinking effort chosen in the brain menu ("" = the template's default). */
+    val effort: String = "",
+    /** Decoding preset chosen in the brain menu (a SamplingPreset name; "" = model card / Settings). */
+    val preset: String = ""
 ) {
     fun applyTo(s: EngineSettings): EngineSettings {
         // A deleted profile falls back to the default, like a chat that never chose one.
         val prompt = SystemPromptProfile.pick(s.systemPrompts, promptId.ifBlank { s.defaultSystemPromptId })
         return s.copy(
-            thinkingEnabled = thinking, isWebSearchEnabled = webSearch, toolsFilesEnabled = files,
+            thinkingEnabled = thinking, reasoningEffort = effort, chatSamplingPreset = preset, isWebSearchEnabled = webSearch, toolsFilesEnabled = files,
             toolsCodeEnabled = code, toolsUtilitiesEnabled = utilities, toolsTermuxEnabled = termux, toolsHelpEnabled = help, toolsWikiEnabled = wiki, toolsAskUserEnabled = askUser,
             systemPrompt = prompt?.prompt ?: s.systemPrompt, systemPromptId = prompt?.id ?: s.systemPromptId
         )
@@ -44,7 +48,7 @@ data class ChatToggles(
 
     fun encode(): String = JSONObject()
         .put("thinking", thinking).put("webSearch", webSearch).put("files", files)
-        .put("code", code).put("utilities", utilities).put("termux", termux).put("prompt", promptId).put("help", help).put("wiki", wiki).put("askUser", askUser).toString()
+        .put("code", code).put("utilities", utilities).put("termux", termux).put("prompt", promptId).put("help", help).put("wiki", wiki).put("askUser", askUser).put("effort", effort).put("preset", preset).toString()
 
     companion object {
         fun from(s: EngineSettings) = ChatToggles(
@@ -63,7 +67,8 @@ data class ChatToggles(
                     o.optBoolean("files", d.files), o.optBoolean("code", d.code),
                     o.optBoolean("utilities", d.utilities), o.optBoolean("termux", d.termux),
                     o.optString("prompt", ""), o.optBoolean("help", d.help), o.optBoolean("wiki", d.wiki),
-                    o.optBoolean("askUser", d.askUser)
+                    o.optBoolean("askUser", d.askUser),
+                    o.optString("effort", ""), o.optString("preset", "")
                 )
             }.getOrNull()
         }

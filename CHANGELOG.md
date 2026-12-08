@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Brain button → menu: thinking effort and decoding preset per chat.** The lightbulb under the input opens a menu: Thinking Off / On, or the effort levels the loaded model's chat template honours (llama.cpp's caps probe at load, `common_chat_templates_get_caps` → `reasoning_effort_levels`, e.g. low / high / xhigh for Qwen4), and Decoding: "Model card / Settings" or any preset. Both are the chat's own (stored with its switches) and independent: choosing an effort does not change the decoding values. The effort reaches the template as `reasoning_effort` (chat_template_kwargs) only with thinking on (`GenerateRequest::reasoning_effort`, JNI `nativeSetReasoningEffort` before each turn, reset for API calls; ModelInfo.effortLevels from the load info `effort_levels`). The chat's preset beats the model card's. New preset "Qwen4 no thinking (official)" (Temp 0.7, Top P 0.8, Top K 20, presence 1.5); "Qwen4 (official)" is now "Qwen4 thinking (official)".
+
 - **Download results show each file's date and folder.** An opened repository lists the date of each file's last commit (Hugging Face paths-info API, one POST per repo) and the repo folder it lies in, so two files of the same name in different folders can be told apart.
 
 - **Downloads ask "Where to?"**: the model folder's top level, one of its subfolders (two levels deep) or a new folder (created on the spot); the folder chosen last is preselected. All parts of a split model go into the chosen folder.

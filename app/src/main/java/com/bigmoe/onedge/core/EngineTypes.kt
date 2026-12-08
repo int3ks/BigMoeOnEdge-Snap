@@ -167,6 +167,8 @@ data class ModelInfo(
     val loadSeconds: Double,
     /** "template" | "prefill" | "none": whether the "thinking" switch can really turn reasoning off. */
     val thinkControl: String,
+    /** The reasoning_effort levels the model's chat template honours, lowest first; empty = only on/off. */
+    val effortLevels: List<String> = emptyList(),
     /** Whether I/O–compute overlap is really active (needs patch 0002 compiled in and streaming on). */
     val overlapActive: Boolean,
     /** True when a vision projector (mmproj) is loaded and images are accepted. */
@@ -300,6 +302,8 @@ data class GenerationRequest(
     /** <= 0 = as long as the context allows. */
     val maxTokens: Int,
     val think: Boolean,
+    /** Thinking effort for this turn ("low", "high", "xhigh" …; "" = the template's default). Used with think on. */
+    val effort: String = "",
     /** Images for THIS turn only; needs a loaded vision projector. */
     val images: List<ImageData> = emptyList(),
     /**

@@ -67,6 +67,8 @@ data class ChatUiState(
     val pendingLinks: List<String> = emptyList(),
     /** False when the loaded model always reasons (no way to turn thinking off). */
     val thinkingSwitchable: Boolean = true,
+    /** The loaded model's reasoning_effort levels (brain menu); empty = thinking only on/off. */
+    val effortLevels: List<String> = emptyList(),
     /**
      * The app has ONE generation slot shared by every chat, so this is true while ANY turn runs, even one in a
      * chat that is not open. It locks the composer. Use [isGeneratingHere] to decide whether THIS chat shows a
@@ -273,7 +275,8 @@ class ChatViewModel(
         engineController.state
             .onEach { s ->
                 val locked = (s as? EngineState.Ready)?.info?.thinkControl == "none"
-                _uiState.update { it.copy(engineState = s, thinkingSwitchable = !locked) }
+                val levels = (s as? EngineState.Ready)?.info?.effortLevels.orEmpty()
+                _uiState.update { it.copy(engineState = s, thinkingSwitchable = !locked, effortLevels = levels) }
                 if (s is EngineState.Ready) pumpQueuedInputs()
             }
             .launchIn(viewModelScope)
@@ -1219,6 +1222,18 @@ class ChatViewModel(
         updateToggles { it.copy(thinking = !it.thinking) }
     }
 
+    /**
+     * Brain menu: null = thinking off; "" = on with the template's default effort; else that effort level. A model
+     * that always reasons cannot be switched off.
+     */
+    fun setThinkingLevel(level: String?) {
+        if (level == null && !_uiState.value.thinkingSwitchable) return
+        updateToggles { it.copy(thinking = level != null || !_uiState.value.thinkingSwitchable, effort = level.orEmpty()) }
+    }
+
+    /** Brain menu: the chat's decoding preset (a SamplingPreset name; "" = the model card's, else Settings). */
+    fun setChatPreset(name: String) = updateToggles { it.copy(preset = name) }
+
     fun selectArtifact(artifact: ArtifactModel?) {
         _uiState.update { it.copy(selectedArtifact = artifact) }
     }
@@ -1326,7 +1341,8 @@ class ChatViewModel(
         override suspend fun save(message: NewMessage): String {
             val minFreeMb = minFree.takeIf { it != Long.MAX_VALUE }
             val info = if (message.role == MessageRole.ASSISTANT && base != null) {
-                RunInfo.withPreset(base, engineController.samplingPresetFor(base.path))
+                RunInfo.withPreset(base, com.bigmoe.onedge.core.SamplingPreset.entries
+                    .firstOrNull { it.name == _uiState.value.settings.chatSamplingPreset } ?: engineController.samplingPresetFor(base.path))
                     .copy(
                         minFreeMb = minFreeMb,
                         maxSwapMb = maxSwap.takeIf { it >= 0 },

@@ -198,6 +198,10 @@ data class EngineSettings(
     /** Always -1: generation runs until the context is full (the setting was removed). */
     val maxTokens: Int = -1,
     val thinkingEnabled: Boolean = false,
+    /** The open chat's thinking effort ("" = the template's default); from the chat's switches, not stored here. */
+    val reasoningEffort: String = "",
+    /** The open chat's decoding preset (a SamplingPreset name; "" = the model card's, else Settings → Decoding). */
+    val chatSamplingPreset: String = "",
     /** What the chat in use sends: the text of the profile [systemPromptId]. Not stored; see [systemPrompts]. */
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val systemPromptId: String = "",

@@ -538,6 +538,7 @@ struct Session::Impl {
     // How a think=false request can be honoured on this model; probed once at open(). Template
     // (the fail-open default) means the flag alone does the job and generate() adds nothing.
     ThinkControl think_ctl = ThinkControl::Template;
+    std::vector<std::string> effort_levels;
     bool backend_inited = false;
     // What release_file_mappings left behind on purpose; released only after `model` is gone
     // (its teardown still unmaps/closes what it believes is its mapping; see mapping_release.h).
@@ -687,6 +688,9 @@ int Session::n_expert_used() const {
 }
 ThinkControl Session::think_control() const {
     return impl_->think_ctl;
+}
+const std::vector<std::string> & Session::effort_levels() const {
+    return impl_->effort_levels;
 }
 void Session::set_cache_budget_mb(int mib) {
     impl_->pending_budget_mib.store(-1, std::memory_order_relaxed);
@@ -1250,6 +1254,16 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
             // Which "thinking off" mechanism this template supports is a property of the model, so
             // it is settled once here rather than re-derived on every turn.
             im.think_ctl = detail::probe_think_control(im.chat_tmpls.get());
+            try {
+                const auto caps = common_chat_templates_get_caps(im.chat_tmpls.get());
+                if (caps.contains("reasoning_effort_levels") && caps["reasoning_effort_levels"].is_array()) {
+                    for (const auto & l : caps["reasoning_effort_levels"]) {
+                        if (l.is_string()) im.effort_levels.push_back(l.get<std::string>());
+                    }
+                }
+            } catch (const std::exception &) {
+                im.effort_levels.clear();
+            }
         } catch (const std::exception & e) {
             std::fprintf(stderr, "bmoe: chat template unavailable (%s); using raw prompts\n", e.what());
             im.chat_on = false;
@@ -2038,6 +2052,9 @@ RunResult Session::generate(const GenerateRequest & req,
             // despite think=false; the reasoning is still split out of the answer.
             prefilled_answer = detail::build_turn_inputs(inputs, std::move(msgs), req.think,
                                                          have_tools ? ThinkControl::Template : im.think_ctl);
+            if (req.think && !req.reasoning_effort.empty()) {
+                inputs.chat_template_kwargs["reasoning_effort"] = "\"" + req.reasoning_effort + "\"";
+            }
             if (have_tools) inputs.tools = common_chat_tools_parse_oaicompat(common_json::parse(req.chat_tools_json));
             if (!req.chat_tool_choice.empty())
                 inputs.tool_choice = common_chat_tool_choice_parse_oaicompat(req.chat_tool_choice);
@@ -2085,6 +2102,9 @@ RunResult Session::generate(const GenerateRequest & req,
             // template, so no marker for any family is spelled out here. See thinking_control.h.
             common_chat_templates_inputs inputs;
             prefilled_answer = detail::build_turn_inputs(inputs, im.chat_history, req.think, im.think_ctl);
+            if (req.think && !req.reasoning_effort.empty()) {
+                inputs.chat_template_kwargs["reasoning_effort"] = "\"" + req.reasoning_effort + "\"";
+            }
 
             common_chat_params cp = common_chat_templates_apply(im.chat_tmpls.get(), inputs);
             prompt = cp.prompt.str();

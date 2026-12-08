@@ -633,6 +633,11 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeLoadModel(
     info += "n_expert_used=" + std::to_string(opened->n_expert_used()) + "\n";
     info += "load_seconds=" + std::to_string(opened->load_seconds()) + "\n";
     info += std::string("think_control=") + bmoe::think_control_name(opened->think_control()) + "\n";
+    {
+        std::string levels;
+        for (const std::string & l : opened->effort_levels()) levels += (levels.empty() ? "" : ",") + l;
+        info += "effort_levels=" + levels + "\n";
+    }
     info += std::string("overlap=") + (cfg.moe.overlap ? "1" : "0") + "\n";
     info += std::string("streaming=") + (streaming ? "1" : "0") + "\n";
     info += std::string("vision=") + (opened->supports_vision() ? "1" : "0") + "\n";
@@ -730,6 +735,18 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeStopGeneration(JNIEnv *, jo
 // clear_kv is true (see patches/0001-session-chat-context.patch).
 // Returns JNI_TRUE when the call completed (including a user cancel); the outcome, error text and
 // telemetry are delivered through callback.onFinished().
+// Thinking effort for the next generate calls ("" = the template's default), set by nativeSetReasoningEffort
+// right before each turn; a setter keeps the long generate signatures unchanged.
+static std::mutex g_effort_mu;
+static std::string g_reasoning_effort;
+
+JNIEXPORT void JNICALL
+Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeSetReasoningEffort(JNIEnv * env, jobject /* thiz */, jbyteArray j_effort) {
+    std::string e = from_bytes(env, j_effort);
+    std::lock_guard<std::mutex> lk(g_effort_mu);
+    g_reasoning_effort = std::move(e);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeGenerate(
     JNIEnv * env, jobject /* thiz */,
@@ -783,6 +800,10 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeGenerate(
     req.prompt = from_bytes(env, j_prompt);
     req.n_predict = max_tokens > 0 ? static_cast<int>(max_tokens) : 0; // 0 = fill the remaining context (patch)
     req.think = (think == JNI_TRUE);
+    {
+        std::lock_guard<std::mutex> lk(g_effort_mu);
+        req.reasoning_effort = g_reasoning_effort;
+    }
     req.clear_kv = (clear_kv == JNI_TRUE);
     req.render_text = true; // engine-side, template-aware split of answer vs reasoning
     // Lazy tool-call grammar (parser/ToolGrammar.kt); empty = none. The engine decides whether it applies this turn.
@@ -964,6 +985,10 @@ Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeGenerateChat(
     }
     req.n_predict = max_tokens > 0 ? static_cast<int>(max_tokens) : 0;
     req.think = (think == JNI_TRUE);
+    {
+        std::lock_guard<std::mutex> lk(g_effort_mu);
+        req.reasoning_effort = g_reasoning_effort;
+    }
     req.clear_kv = false; // ignored in stateless mode; stated for clarity
     req.render_text = true;
     if (j_stop != nullptr) {

@@ -87,6 +87,11 @@ fun ChatInputBar(
     isThinkingEnabled: Boolean,
     thinkingSwitchable: Boolean,
     onToggleThinking: () -> Unit,
+    effortLevels: List<String> = emptyList(),
+    effort: String = "",
+    chatPreset: String = "",
+    onSetThinkingLevel: (String?) -> Unit = {},
+    onSetChatPreset: (String) -> Unit = {},
     visionActive: Boolean,
     pendingAttachments: List<PendingAttachment>,
     pendingLinks: List<String> = emptyList(),
@@ -122,6 +127,7 @@ fun ChatInputBar(
 ) {
     var attachMenu by remember { mutableStateOf(false) }
     var promptMenu by remember { mutableStateOf(false) }
+    var thinkMenu by remember { mutableStateOf(false) }
     var toolsMenu by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -338,17 +344,46 @@ fun ChatInputBar(
                         description = if (isWebSearchEnabled) "Web & image search: ON" else "Web & image search: OFF",
                         onClick = onToggleWebSearch
                     )
-                    ToggleIcon(
-                        icon = Icons.Default.Lightbulb,
-                        on = isThinkingEnabled || !thinkingSwitchable,
-                        description = when {
-                            !thinkingSwitchable -> "Thinking: always on for this model"
-                            isThinkingEnabled -> "Thinking: ON"
-                            else -> "Thinking: OFF"
-                        },
-                        enabled = thinkingSwitchable,
-                        onClick = onToggleThinking
-                    )
+                    // The brain button opens a menu: thinking off / on or the model's effort levels, and the chat's
+                    // decoding preset. Neither changes the other on its own.
+                    Box {
+                        val thinkOn = isThinkingEnabled || !thinkingSwitchable
+                        ToggleIcon(
+                            icon = Icons.Default.Lightbulb,
+                            on = thinkOn,
+                            description = when {
+                                !thinkOn -> "Thinking: OFF"
+                                effort.isNotBlank() -> "Thinking: $effort"
+                                !thinkingSwitchable -> "Thinking: always on for this model"
+                                else -> "Thinking: ON"
+                            } + (com.bigmoe.onedge.core.SamplingPreset.entries.firstOrNull { it.name == chatPreset }?.let { " • " + it.label } ?: ""),
+                            onClick = { thinkMenu = true }
+                        )
+                        DropdownMenu(expanded = thinkMenu, onDismissRequest = { thinkMenu = false }) {
+                            @Composable
+                            fun item(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
+                                DropdownMenuItem(
+                                    text = { Text((if (selected) "✓ " else "    ") + label) },
+                                    enabled = enabled,
+                                    onClick = { thinkMenu = false; onClick() }
+                                )
+                            Text(com.bigmoe.onedge.core.t("Thinking"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                            item(com.bigmoe.onedge.core.t("Off"), !thinkOn, enabled = thinkingSwitchable) { onSetThinkingLevel(null) }
+                            if (effortLevels.isEmpty()) {
+                                item(com.bigmoe.onedge.core.t("On"), thinkOn) { onSetThinkingLevel("") }
+                            } else {
+                                effortLevels.forEach { level ->
+                                    item(level, thinkOn && (effort == level || (effort.isBlank() && level == "high"))) { onSetThinkingLevel(level) }
+                                }
+                            }
+                            androidx.compose.material3.HorizontalDivider()
+                            Text(com.bigmoe.onedge.core.t("Decoding"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                            item(com.bigmoe.onedge.core.t("Model card / Settings"), chatPreset.isBlank()) { onSetChatPreset("") }
+                            com.bigmoe.onedge.core.SamplingPreset.entries.forEach { p ->
+                                item(com.bigmoe.onedge.core.t(p.label), chatPreset == p.name) { onSetChatPreset(p.name) }
+                            }
+                        }
+                    }
                     // Only worth a button when there is something to choose from (Settings → Chat).
                     if (systemPrompts.size > 1) {
                         val active = systemPrompts.firstOrNull { it.id == activeSystemPromptId }

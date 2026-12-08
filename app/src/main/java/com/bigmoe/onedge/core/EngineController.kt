@@ -465,6 +465,7 @@ class EngineController(
                         nExpertUsed = info["n_expert_used"]?.toIntOrNull() ?: 0,
                         loadSeconds = info["load_seconds"]?.toDoubleOrNull() ?: 0.0,
                         thinkControl = info["think_control"] ?: "template",
+                        effortLevels = info["effort_levels"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
                         overlapActive = info["overlap"] == "1",
                         visionActive = info["vision"] == "1",
                         mmprojPath = mmprojPath,
@@ -744,6 +745,7 @@ class EngineController(
                 val stopped = AtomicBoolean(false)
                 val worker = launch(ioDispatcher) {
                     try {
+                        backend.setReasoningEffort("")
                         backend.generateChat(request, object : NativeChatCallback {
                             override fun onToken(answerDelta: ByteArray, reasoningDelta: ByteArray): Boolean {
                                 if (reasoningDelta.isNotEmpty()) events.trySend(ChatEvent.Reasoning(decodeUtf8(reasoningDelta)))
@@ -887,6 +889,7 @@ class EngineController(
             val stopped = AtomicBoolean(false)
             val worker = launch(ioDispatcher) {
                 try {
+                    backend.setReasoningEffort(if (request.think) request.effort else "")
                     backend.generate(
                         system = request.system,
                         historyFlat = history,

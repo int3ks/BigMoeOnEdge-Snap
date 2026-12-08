@@ -132,6 +132,9 @@ struct GenerateRequest {
     // session. It must outlive generate(); the caller may raise it from another thread (upstream #495).
     const std::atomic<bool> * stop_flag = nullptr;
     bool think = true;
+    // Thinking effort for templates that read `reasoning_effort` ("low", "high", "xhigh" …; empty = the template's
+    // default). Only with think on; see Session::effort_levels() for what the loaded template honours.
+    std::string reasoning_effort;
     bool clear_kv = true;
     // Populate TokenMetrics::text / ::reasoning on every token. Building them means parsing the
     // WHOLE generation so far — the chat parser cannot resume — so it is O(n) per token and O(n²)
@@ -279,6 +282,9 @@ public:
     // rather than leaving a Thinking toggle that silently does nothing. Always Template when chat
     // mode is off, where no template is rendered and the question does not arise.
     ThinkControl think_control() const;
+    // The reasoning_effort levels the chat template renders differently (llama.cpp caps probe), lowest first;
+    // empty when the template does not read reasoning_effort.
+    const std::vector<std::string> & effort_levels() const;
 
     // Set the expert-cache budget in MiB and evict down to it now. PRECONDITION: no generate() in
     // flight — call it between generations (e.g. from an app's memory-pressure callback). A no-op

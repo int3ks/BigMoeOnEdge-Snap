@@ -1,4 +1,5 @@
 December 2026
+• Chat: the thinking button is a menu — thinking off/on or the model's effort levels (low, high, xhigh …) and a decoding preset per chat.
 • Downloads ask which (sub)folder of the model folder to save into, or create a new one.
 • Downloads: filter by type (model, mmproj, MTP, engram, LoRA).
 • Model folder subfolders get their own foldable card; attach lists show only files of the same folder.

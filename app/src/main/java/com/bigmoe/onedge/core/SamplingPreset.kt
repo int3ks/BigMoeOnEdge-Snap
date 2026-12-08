@@ -38,8 +38,12 @@ enum class SamplingPreset(
         temperature = 0.8f, topP = 0.95f, topK = 40, minP = 0.05f, repeatLastN = 128, presencePenalty = 0.1f
     ),
     QWEN4(
-        "Qwen4 (official)", "The sampling the Qwen4 GGUFs carry (general.sampling): Temp 1.0, Top K 20, Top P 0.95, no penalties.",
+        "Qwen4 thinking (official)", "Qwen's values with thinking on (the sampling the Qwen4 GGUFs carry): Temp 1.0, Top K 20, Top P 0.95, no penalties.",
         temperature = 1.0f, topP = 0.95f, topK = 20, minP = 0f
+    ),
+    QWEN4_NO_THINK(
+        "Qwen4 no thinking (official)", "Qwen's values with thinking off: Temp 0.7, Top K 20, Top P 0.8, presence penalty 1.5.",
+        temperature = 0.7f, topP = 0.8f, topK = 20, minP = 0f, presencePenalty = 1.5f
     ),
     MTP(
         "MTP (guess ahead)", "Low randomness and a tight Min P, no penalties: a guess counts only when the drawn token equals it, so the MTP head's guesses are accepted far more often. Use with Guess ahead → MTP on the model's card.",

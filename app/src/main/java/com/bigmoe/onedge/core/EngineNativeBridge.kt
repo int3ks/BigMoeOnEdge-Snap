@@ -173,6 +173,9 @@ class EngineNativeBridge {
      * Blocking generation. [system] and [historyFlat] ([role0, content0, role1, content1, ...]) are only
      * used when [clearKv] is true. [maxTokens] <= 0 means "fill the remaining context".
      */
+    /** Thinking effort ("low", "high", "xhigh" …; "" = the template's default) for the next generate calls. */
+    external fun nativeSetReasoningEffort(effort: ByteArray)
+
     external fun nativeGenerate(
         system: ByteArray,
         historyFlat: Array<ByteArray>,

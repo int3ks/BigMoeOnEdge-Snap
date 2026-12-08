@@ -5,6 +5,9 @@ package com.bigmoe.onedge.core
  * so the controller/agent logic runs on the JVM without libonedge-engine.so.
  */
 interface EngineBackend {
+    /** Thinking effort for the next turns ("" = the template's default); templates that read reasoning_effort use it. */
+    fun setReasoningEffort(effort: String) {}
+
     /** Blocking. Returns null on success, otherwise the error message. */
     fun load(
         modelPath: String, config: LoadConfig, csvPath: String?, mmprojPath: String?, draftPath: String? = null,
@@ -110,6 +113,8 @@ interface EngineBackend {
 }
 
 class NativeEngineBackend(private val bridge: EngineNativeBridge) : EngineBackend {
+    override fun setReasoningEffort(effort: String) = bridge.nativeSetReasoningEffort(effort.toByteArray(Charsets.UTF_8))
+
 
     override fun capabilities(): EngineCaps = EngineCaps.fromBits(bridge.nativeCapabilities())
 

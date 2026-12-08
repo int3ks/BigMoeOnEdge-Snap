@@ -154,7 +154,9 @@ class AgentController(
         stopRequested = false
         val settings = request.settings
         // The loaded model's own decoding preset (its card) replaces the global decoding values for the whole answer.
-        val sampling = engineController.loadedModel()?.path?.let { engineController.samplingPresetFor(it) }
+        // The chat's own preset (brain menu) first, then the loaded model's card preset, then Settings → Decoding.
+        val sampling = (SamplingPreset.entries.firstOrNull { it.name == settings.chatSamplingPreset }
+            ?: engineController.loadedModel()?.path?.let { engineController.samplingPresetFor(it) })
             ?.applyTo(settings.samplingOverride()) ?: settings.samplingOverride()
         // Web search has two modes (docs/tool-calling.md):
         //  AUTO   - the model is told about the tool and decides to emit <tool_call> itself;
@@ -403,6 +405,7 @@ class AgentController(
                     // After a tool result the model usually just has to use it: reasoning again costs minutes at
                     // decode speed, so it only happens when the user asked for it.
                     think = settings.thinkingEnabled && (engineRound == 0 || settings.thinkAfterTools),
+                    effort = settings.reasoningEffort,
                     images = if (engineRound == 0) request.images else emptyList(),
                     toolGrammar = toolGrammar,
                     // Also without the grammar: from this word on the engine writes the call greedily (temperature 0),
