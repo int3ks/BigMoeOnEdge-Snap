@@ -1,4 +1,5 @@
 December 2026
+• Downloads ask which (sub)folder of the model folder to save into, or create a new one.
 • Downloads: filter by type (model, mmproj, MTP, engram, LoRA).
 • Model folder subfolders get their own foldable card; attach lists show only files of the same folder.
 • Engram tables: split a Qwen4 model's n-gram table off into its own file and attach any table file of the same model (e.g. one Q8_0 table for all quants).

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Downloads ask "Where to?"**: the model folder's top level, one of its subfolders (two levels deep) or a new folder (created on the spot); the folder chosen last is preselected. All parts of a split model go into the chosen folder.
+
 - **Downloads: filter by file type.** Chips Model / Vision (mmproj) / MTP / Engram / LoRA on the Hugging Face page (several at once, none = all; remembered), applied to the search (only repos holding such a file) and to an opened repo's files. The type comes from the file name ("mmproj", "engram", "mtp"/"nextn", "lora" as words). Unsloth's engram tables (`.gguf_file`) are listed too.
 
 - **Subfolders in the model folder get foldable cards.** Models and their files (drafters, projectors, LoRAs, engram tables) in a subfolder of the model folder (e.g. "Qwen4 35B") are listed under a card of their own that opens and shuts (open by default only while it holds the loaded model); a model there offers only the files of the same folder to attach, a model on the top level only top-level files. Remove MTP head and Split off write next to the model (same folder) and now carry the model's attachments (projector, LoRA with strength, drafter, engram table) over to the new file. Engram `.gguf_file` tables are found in the model folder, top-level ones listed as "Engram tables". Deleting from a subfolder of the model folder works (was refused as "not in the model folder").

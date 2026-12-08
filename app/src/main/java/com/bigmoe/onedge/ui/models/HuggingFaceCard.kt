@@ -12,6 +12,7 @@ import android.os.Environment
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import com.bigmoe.onedge.core.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -378,6 +379,25 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
     // File types to show (none = all): models, vision projectors, MTP drafters, engram tables, LoRA adapters.
     var types by remember { mutableStateOf<Set<String>>(searchPrefs.getStringSet("types", emptySet())?.toSet() ?: emptySet()) }
     fun typeOk(path: String) = types.isEmpty() || fileType(path) in types
+    // The model waiting for "Where to?": its repo and files.
+    var askTarget by remember { mutableStateOf<Pair<String, HfModel>?>(null) }
+    askTarget?.let { (repo, m) ->
+        DownloadTargetDialog(modelsDir, searchPrefs.getString("lastFolder", "") ?: "", m.name, onDismiss = { askTarget = null }) { sub ->
+            askTarget = null
+            searchPrefs.edit().putString("lastFolder", sub).apply()
+            val dir = if (sub.isBlank()) File(modelsDir) else File(modelsDir, sub)
+            if (!dir.isDirectory && !dir.mkdirs()) {
+                Toast.makeText(context, "Could not create folder ${dir.path}", Toast.LENGTH_LONG).show()
+            } else {
+                m.parts.forEach { f ->
+                    val url = "https://huggingface.co/$repo/resolve/main/" + f.path.split('/').joinToString("/") { Uri.encode(it) }
+                    HfDl.enqueue(context, url, File(dir, f.path.substringAfterLast('/')), f.bytes)
+                }
+                Toast.makeText(context, "Download started: ${m.name}" + (if (m.parts.size > 1) " (${m.parts.size} parts)" else "") +
+                    " → " + (sub.ifBlank { "Models" }), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var sortBy by remember { mutableStateOf(searchPrefs.getString("sort", "downloads") ?: "downloads") } // downloads | createdAt | size
     var minB by remember { mutableStateOf(searchPrefs.getInt("minB", 0)) }   // parameter range in billions, 0 = no lower bound
     var maxB by remember { mutableStateOf(searchPrefs.getInt("maxB", 0)) }   // 0 = no upper bound
@@ -601,12 +621,8 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
-                            com.bigmoe.onedge.ui.common.Tip("Download into the model folder") { TextButton(enabled = modelsDir.isNotBlank(), onClick = {
-                                m.parts.forEach { f ->
-                                    val url = "https://huggingface.co/${r.id}/resolve/main/" + f.path.split('/').joinToString("/") { Uri.encode(it) }
-                                    HfDl.enqueue(context, url, File(modelsDir, f.path.substringAfterLast('/')), f.bytes)
-                                }
-                                Toast.makeText(context, "Download started: ${m.name}" + if (m.parts.size > 1) " (${m.parts.size} parts)" else "", Toast.LENGTH_SHORT).show()
+                            com.bigmoe.onedge.ui.common.Tip("Download into the model folder or one of its subfolders (asked next)") { TextButton(enabled = modelsDir.isNotBlank(), onClick = {
+                                askTarget = r.id to m
                             }) { Text(if (m.parts.size > 1) "Download all parts" else "Download") } }
                         }
                     }
@@ -739,3 +755,44 @@ private fun stripe(index: Int, strong: Boolean = false): Modifier =
         )
         .padding(horizontal = 8.dp)
     else Modifier.padding(horizontal = 8.dp)
+
+/**
+ * "Where to?" before a download: the model folder's top level, one of its subfolders (two levels deep), or a new
+ * one. [last] (the folder chosen last time) is preselected when it still exists.
+ */
+@Composable
+private fun DownloadTargetDialog(modelsDir: String, last: String, name: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val root = File(modelsDir)
+    val subs = remember(modelsDir) {
+        runCatching {
+            root.walkTopDown().maxDepth(2).onEnter { it == root || !it.name.startsWith(".") }
+                .filter { it.isDirectory && it != root && !it.name.startsWith(".") }
+                .map { it.relativeTo(root).path }.sortedBy { it.lowercase() }.toList()
+        }.getOrDefault(emptyList())
+    }
+    var chosen by remember { mutableStateOf(if (last in subs) last else "") }
+    var newName by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Where to?")) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, style = MaterialTheme.typography.bodySmall)
+                (listOf("") + subs).forEach { sub ->
+                    Row(Modifier.fillMaxWidth().clickable { chosen = sub; newName = "" }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(selected = newName.isBlank() && chosen == sub, onClick = { chosen = sub; newName = "" })
+                        Text(if (sub.isBlank()) t("Models (top level)") else sub)
+                    }
+                }
+                OutlinedTextField(
+                    value = newName, onValueChange = { newName = it.replace("/", "").replace("\\", "") },
+                    label = { Text(t("New folder")) }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onPick(newName.trim().ifBlank { chosen }) }) { Text(t("Download")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel")) } }
+    )
+}
