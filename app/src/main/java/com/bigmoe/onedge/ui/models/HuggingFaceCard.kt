@@ -12,6 +12,7 @@ import android.os.Environment
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import com.bigmoe.onedge.core.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -175,12 +176,29 @@ private fun listGguf(repo: String): List<HfFile> {
     for (i in 0 until arr.length()) {
         val o = arr.getJSONObject(i)
         val path = o.optString("path")
-        if (o.optString("type") != "file" || !path.lowercase(Locale.ROOT).endsWith(".gguf")) continue
+        val lower = path.lowercase(Locale.ROOT)
+        // Unsloth's engram tables end in .gguf_file so model scanners skip them.
+        if (o.optString("type") != "file" || !(lower.endsWith(".gguf") || (lower.endsWith(".gguf_file") && fileType(path) == "engram"))) continue
         val lfs = o.optJSONObject("lfs")
         out += HfFile(path, lfs?.optLong("size", 0) ?: o.optLong("size", 0))
     }
     return out.sortedBy { it.path }
 }
+
+/** What a GGUF file is, from its name: "mmproj", "mtp", "engram", "lora" or "model". */
+private fun fileType(path: String): String {
+    val name = path.substringAfterLast('/').lowercase(Locale.ROOT)
+    fun word(w: String) = Regex("(^|[^a-z0-9])$w([^a-z0-9]|$)").containsMatchIn(name)
+    return when {
+        name.contains("mmproj") -> "mmproj"
+        word("engram") -> "engram"
+        word("mtp") || word("nextn") -> "mtp"
+        word("lora") -> "lora"
+        else -> "model"
+    }
+}
+
+private val FILE_TYPES = listOf("model" to "Model", "mmproj" to "Vision (mmproj)", "mtp" to "MTP", "engram" to "Engram", "lora" to "LoRA")
 
 /** Whether a file name carries the format as its own token (Q4_K does not match Q4_K_M, Q4_0 not Q4_0_4_8). */
 private fun matchesFormat(path: String, format: String): Boolean {
@@ -357,19 +375,23 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
             delay(2000)
         }
     }
+    // File types to show (none = all): models, vision projectors, MTP drafters, engram tables, LoRA adapters.
+    var types by remember { mutableStateOf<Set<String>>(searchPrefs.getStringSet("types", emptySet())?.toSet() ?: emptySet()) }
+    fun typeOk(path: String) = types.isEmpty() || fileType(path) in types
     var sortBy by remember { mutableStateOf(searchPrefs.getString("sort", "downloads") ?: "downloads") } // downloads | createdAt | size
     var minB by remember { mutableStateOf(searchPrefs.getInt("minB", 0)) }   // parameter range in billions, 0 = no lower bound
     var maxB by remember { mutableStateOf(searchPrefs.getInt("maxB", 0)) }   // 0 = no upper bound
 
     fun search() {
         if (query.isBlank() || busy) return
-        searchPrefs.edit().putString("query", query).putStringSet("formats", formats).putString("sort", sortBy)
+        searchPrefs.edit().putString("query", query).putStringSet("formats", formats).putStringSet("types", types).putString("sort", sortBy)
             .putInt("minB", minB).putInt("maxB", maxB).apply()
         busy = true
         status = "Searching..."
         repos = emptyList()
         expanded = null
         val fmt = formats
+        val typeSet = types
         val sort = sortBy
         val lo = minB.toLong() * 1_000_000_000L
         val hi = if (maxB == 0) Long.MAX_VALUE else maxB.toLong() * 1_000_000_000L
@@ -379,14 +401,16 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                     val found = searchRepos(query, if (sort == "createdAt") "createdAt" else "downloads")
                         .filter { (minB == 0 && maxB == 0) || (it.third != null && it.third!! in lo..hi) }
                     // Sorting by size needs every repo's file list, as a format filter does.
-                    val list = if (fmt.isEmpty() && sort != "size") {
+                    val list = if (fmt.isEmpty() && typeSet.isEmpty() && sort != "size") {
                         found.map { HfRepo(it.first, it.second, null, params = it.third) }
                     } else {
                         // Look into every repo's file list and keep the ones that hold the format.
                         found.map { (id, dl, pc) ->
                             async {
                                 val files = runCatching { listGguf(id) }.getOrDefault(emptyList())
-                                val kept = if (fmt.isEmpty()) files else files.filter { f -> fmt.any { matchesFormat(f.path, it) } }
+                                val kept = files
+                                    .filter { f -> fmt.isEmpty() || fmt.any { matchesFormat(f.path, it) } }
+                                    .filter { f -> typeSet.isEmpty() || fileType(f.path) in typeSet }
                                 HfRepo(id, dl, kept, null, pc)
                             }
                         }.awaitAll().filter { !it.files.isNullOrEmpty() }
@@ -498,6 +522,18 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                     }
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(t("Type:"), style = MaterialTheme.typography.bodySmall)
+                FILE_TYPES.forEach { (k, l) ->
+                    com.bigmoe.onedge.ui.common.Tip("Show only files of the chosen types (none chosen = all)") {
+                        FilterChip(selected = k in types, onClick = {
+                            types = if (k in types) types - k else types + k
+                            searchPrefs.edit().putStringSet("types", types).apply()
+                        }, label = { Text(t(l)) })
+                    }
+                }
+            }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = flowGap) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Params", style = MaterialTheme.typography.bodySmall)
@@ -549,7 +585,7 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                 }
                 if (expanded == r.id) {
                     if (modelsDir.isBlank()) Text("Choose a model folder on the Models page first: downloads go there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    val files = r.files
+                    val files = r.files?.filter { typeOk(it.path) }
                     if (files == null) Text("Loading files...", style = MaterialTheme.typography.bodySmall)
                     else if (files.isEmpty()) Text("No GGUF files", style = MaterialTheme.typography.bodySmall)
                     else groupModels(files).forEachIndexed { fi, m ->
