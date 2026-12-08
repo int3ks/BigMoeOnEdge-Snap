@@ -75,6 +75,8 @@ fun ModelScreen(
     var targetIncompleteImportId by remember { mutableStateOf<String?>(null) }
     // The model whose "Delete…" asks for confirmation (with whether a copy is in the archive).
     var deleteAsk by remember { mutableStateOf<Pair<com.bigmoe.onedge.core.ModelFile, Boolean>?>(null) }
+    // Folded state of the model folder's subfolders (null = open only while it holds the loaded model).
+    val expandedFolders = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var targetMtpModelPath by remember { mutableStateOf<String?>(null) }
     var targetLoraModelPath by remember { mutableStateOf<String?>(null) }
     var targetMmprojModelPath by remember { mutableStateOf<String?>(null) }
@@ -364,6 +366,9 @@ fun ModelScreen(
 
 
             val projectors = ui.models.filter { ModelManager.isProjectorName(it.name) }
+            val folderRoot = ui.modelFolder?.let { runCatching { java.io.File(it).canonicalPath }.getOrDefault(it) }
+            fun subfolderOf(path: String) = subfolderOfIn(folderRoot, path)
+            fun sameFolder(a: String, b: String) = subfolderOf(a) == subfolderOf(b)
             if (ui.incompleteImports.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -422,7 +427,10 @@ fun ModelScreen(
             if (ui.models.isEmpty() && ui.incompleteImports.isEmpty()) {
                 item { Text("No models yet.", color = MaterialTheme.colorScheme.secondary) }
             }
-            items(ui.models.filterNot { ModelManager.isProjectorName(it.name) }, key = { it.path }) { model ->
+            // Subfolders of the model folder (one per model family, say) get a card of their own that folds; a model in
+            // one offers only the drafters, projectors, LoRAs and engram tables of the same folder.
+            val listedModels = ui.models.filterNot { ModelManager.isProjectorName(it.name) }
+            val modelCard: @Composable (ModelFile) -> Unit = { model ->
                 val loadedInfo = (engine as? EngineState.Ready)?.info?.takeIf { it.path == model.path }
                 val addOnsChanged = loadedInfo?.let { info -> addOnsChangedFor(info, ui, settings) } == true
                 ModelRow(
@@ -437,7 +445,7 @@ fun ModelScreen(
                     onCancelLoad = viewModel::cancelLoad,
                     onLoad = { viewModel.requestLoad(model.path) },
                     onDelete = { viewModel.delete(model.path) },
-                    drafts = ui.drafts,
+                    drafts = ui.drafts.filter { sameFolder(it.path, model.path) },
                     attachedDraftPath = ui.modelDrafts[model.path],
                     onAttachDraft = { viewModel.attachDraft(model.path, it) },
                     onPickDraft = {
@@ -445,14 +453,14 @@ fun ModelScreen(
                         mtpPicker.launch(arrayOf("application/octet-stream", "*/*"))
                     },
                     onCheckMtp = { viewModel.checkMtp(model.path) },
-                    engrams = ui.engrams,
+                    engrams = ui.engrams.filter { sameFolder(it.path, model.path) },
                     attachedEngram = ui.modelEngrams[model.path],
                     onAttachEngram = { viewModel.attachEngram(model.path, it) },
                     onCheckEngram = { viewModel.checkEngram(model.path) },
                     onSplitEngram = { viewModel.splitEngram(model.path) },
                     onRemoveMtp = { viewModel.removeMtp(model.path) },
                     onRename = { viewModel.rename(model.path, it) },
-                    loras = ui.loras,
+                    loras = ui.loras.filter { sameFolder(it.path, model.path) },
                     attachedLora = ui.modelLoras[model.path],
                     onAttachLora = { viewModel.attachLora(model.path, it) },
                     onPickLora = {
@@ -460,7 +468,7 @@ fun ModelScreen(
                         loraPicker.launch(arrayOf("application/octet-stream", "*/*"))
                     },
                     onLoraScale = { viewModel.setLoraScale(model.path, it) },
-                    projectors = projectors,
+                    projectors = projectors.filter { sameFolder(it.path, model.path) },
                     attachedMmproj = ui.modelMmprojs[model.path],
                     onAttachMmproj = { viewModel.attachMmproj(model.path, it) },
                     onPickMmproj = {
@@ -518,19 +526,39 @@ fun ModelScreen(
                     },
                     actions = { FileButtons(model, ui, viewModel) { deleteAsk = it } }
                 )
+                        }
+            items(listedModels.filter { subfolderOf(it.path) == null }, key = { it.path }) { model -> modelCard(model) }
+            val auxAll = ui.drafts + ui.loras + projectors + ui.engrams
+            val folders = (listedModels.map { it.path } + auxAll.map { it.path }).mapNotNull { subfolderOf(it) }.distinct().sortedBy { it.lowercase() }
+            folders.forEach { folder ->
+                val folderModels = listedModels.filter { subfolderOf(it.path) == folder }
+                val folderAux = auxAll.filter { subfolderOf(it.path) == folder }.distinctBy { it.path }
+                val open = expandedFolders[folder] ?: folderModels.any { m -> engineModelPath(engine) == m.path }
+                item(key = "folder:$folder") {
+                    FolderHeader(folder, folderModels.size, folderAux.size, open) { expandedFolders[folder] = !open }
+                }
+                if (open) {
+                    items(folderModels, key = { it.path }) { model -> modelCard(model) }
+                    items(folderAux, key = { "aux:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+                }
             }
             // Auxiliary files below the models, each kind in its own list: attach them to a model in its card above.
             if (ui.drafts.isNotEmpty()) {
                 item(key = "drafts_header") { SectionHeader("MTP drafters", "Attach one to a model above; used when Guess ahead is MTP.") }
-                items(ui.drafts, key = { "draft:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+                items(ui.drafts.filter { subfolderOf(it.path) == null }, key = { "draft:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             if (ui.loras.isNotEmpty()) {
                 item(key = "loras_header") { SectionHeader("LoRA adapters", "Attach one to a model above; applied when that model loads.") }
-                items(ui.loras, key = { "lora:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+                items(ui.loras.filter { subfolderOf(it.path) == null }, key = { "lora:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             if (projectors.isNotEmpty()) {
                 item(key = "mmproj_header") { SectionHeader("Vision projectors (mmproj)", "Attach one to a model above; it loads together with that model.") }
-                items(projectors, key = { "mmproj:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+                items(projectors.filter { subfolderOf(it.path) == null }, key = { "mmproj:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+            }
+            val rootEngrams = ui.engrams.filter { subfolderOf(it.path) == null }
+            if (rootEngrams.isNotEmpty()) {
+                item(key = "engrams_header") { SectionHeader(t("Engram tables"), t("Attach one to a model above; it loads as that model's second part.")) }
+                items(rootEngrams, key = { "engram:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
             }
             item(key = "app_storage") {
                 AppStorageCard(
@@ -1318,4 +1346,27 @@ private fun EngramSplitDialog(state: ModelViewModel.EngramSplitUi, viewModel: Mo
                 TextButton(onClick = { viewModel.dismissEngramSplit() }) { Text(t("Close")) }
         }
     )
+}
+
+/** The subfolder of the model folder [path] lies in ("Qwen4 35B", "a/b"), or null for its top level and elsewhere. */
+private fun subfolderOfIn(root: String?, path: String): String? {
+    if (root == null || !path.startsWith("$root/")) return null
+    return path.removePrefix("$root/").substringBeforeLast('/', "").ifEmpty { null }
+}
+
+/** A folder card: name, what it holds, folds open and shut. */
+@Composable
+private fun FolderHeader(folder: String, models: Int, others: Int, open: Boolean, onToggle: () -> Unit) {
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (open) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f)) {
+                Text(folder, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(t("{0} models, {1} other files", models, others), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
+    }
 }

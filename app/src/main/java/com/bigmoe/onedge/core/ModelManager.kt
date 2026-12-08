@@ -248,7 +248,8 @@ class ModelManager(
         return try {
             root.walkTopDown().maxDepth(FOLDER_SCAN_DEPTH)
                 .onEnter { it == root || !it.name.startsWith(".") }
-                .filter { it.isFile && it.name.endsWith(".gguf", true) && !it.name.startsWith(".") }
+                // Engram tables may end in .gguf_file (Unsloth, so model scanners skip them); listEngrams takes those.
+                .filter { it.isFile && !it.name.startsWith(".") && (it.name.endsWith(".gguf", true) || Engram.isEngramName(it.name)) }
                 .map { runCatching { it.canonicalFile }.getOrDefault(it) }
                 .toList()
         } catch (_: Exception) {
@@ -397,6 +398,27 @@ class ModelManager(
             props.setProperty(key, encodePath(table.path))
         }
         engramLinksFile.outputStream().use { props.store(it, "BigMoeOnEdge engram table links") }
+    }
+
+    /**
+     * A model written from another (MTP head removed, engram table split off) gets the same attachments: vision
+     * projector, LoRA adapter (with its strength), MTP drafter and engram table. Links that exist for [to] stay.
+     */
+    suspend fun copyAttachments(from: String, to: String) = withContext(io) {
+        val src = encodePath(canonicalPath(from))
+        val dst = encodePath(canonicalPath(to))
+        fun copy(props: java.util.Properties, save: (java.util.Properties) -> Unit) {
+            var changed = false
+            props.stringPropertyNames().filter { it == src || it == src + SCALE_SUFFIX }.forEach { k ->
+                val nk = dst + k.removePrefix(src)
+                if (props.getProperty(nk) == null) { props.setProperty(nk, props.getProperty(k)); changed = true }
+            }
+            if (changed) save(props)
+        }
+        copy(mmprojLinks(), ::saveMmprojLinks)
+        copy(loraLinks(), ::saveLoraLinks)
+        copy(draftLinks(), ::saveDraftLinks)
+        copy(engramLinks()) { p -> engramLinksFile.outputStream().use { p.store(it, "BigMoeOnEdge engram table links") } }
     }
 
     /** The engram table attached to [modelPath]; null when none is attached or the file is gone. */

@@ -787,6 +787,7 @@ class ModelViewModel(
                 val pct = (f * 1000).toInt()
                 if (pct != last) { last = pct; _mtpStrip.update { it?.copy(progress = f) } }
             }, cancelled = { mtpStripCancel })
+            if (err == null) runCatching { modelManager.copyAttachments(path, p.output.path) }
             _mtpStrip.value = MtpStripUi(path, plan = p, error = err, result = if (err == null) p.output.name else null)
             if (err == null) refresh()
         }
@@ -845,7 +846,10 @@ class ModelViewModel(
                 val pct = (f * 1000).toInt()
                 if (pct != last) { last = pct; _engramSplit.update { it?.copy(progress = f) } }
             }, cancelled = { engramSplitCancel })
-            if (err == null) runCatching { modelManager.attachEngram(p.trunk.path, p.table.path) }
+            if (err == null) {
+                runCatching { modelManager.copyAttachments(path, p.trunk.path) }
+                runCatching { modelManager.attachEngram(p.trunk.path, p.table.path) }
+            }
             _engramSplit.value = EngramSplitUi(path, plan = p, error = err,
                 result = if (err == null) "${p.trunk.name} + ${p.table.name}" else null)
             if (err == null) refresh()

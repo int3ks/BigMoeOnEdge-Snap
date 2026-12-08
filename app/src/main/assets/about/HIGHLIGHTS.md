@@ -1,4 +1,5 @@
 December 2026
+• Model folder subfolders get their own foldable card; attach lists show only files of the same folder.
 • Engram tables: split a Qwen4 model's n-gram table off into its own file and attach any table file of the same model (e.g. one Q8_0 table for all quants).
 • Model card: Check / Remove MTP head writes a copy without the MTP head (-noMTP.gguf); MTP without head and drafter now simply loads without MTP.
 • NPU memory error at load: no second load by itself any more, "Restart app" button (also in the chat); the model card shows whether a model has its own MTP head, the loaded model whether MTP is really active.

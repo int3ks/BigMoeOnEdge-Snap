@@ -437,7 +437,9 @@ class ModelArchive(
         val own = runCatching { modelManager.appModelsDir().canonicalPath }.getOrNull()
         for (f in set.files) {
             val dir = runCatching { f.parentFile?.canonicalPath }.getOrNull()
-            if (dir == null || (dir != folder && dir != own)) throw IOException("${f.name} is not in the model folder; nothing was deleted.")
+            // Subfolders of the model folder (one per model family, say) count as the model folder.
+            val inFolder = dir != null && folder != null && (dir == folder || dir.startsWith(folder + File.separator))
+            if (dir == null || (!inFolder && dir != own)) throw IOException("${f.name} is not in the model folder; nothing was deleted.")
         }
         val failed = set.files.filter { it.exists() && !it.delete() }
         if (failed.isNotEmpty()) throw IOException("Could not delete ${failed.joinToString { it.name }}.")
