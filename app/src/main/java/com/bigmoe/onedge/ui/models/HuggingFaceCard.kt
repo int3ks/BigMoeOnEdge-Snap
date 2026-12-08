@@ -60,7 +60,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /** One GGUF file of a Hugging Face repo. */
-internal data class HfFile(val path: String, val bytes: Long)
+internal data class HfFile(val path: String, val bytes: Long, val date: String? = null)
 
 /** A repo found by the search, with the GGUF files that match the chosen formats (all GGUFs when none is chosen). */
 private data class HfRepo(val id: String, val downloads: Long, val files: List<HfFile>?, val moe: Boolean? = null, val params: Long? = null)
@@ -97,6 +97,37 @@ private fun httpGet(url: String): String {
         c.disconnect()
     }
 }
+
+/**
+ * The date of each file's last commit ("2026-12-07"), by Hugging Face's paths-info API (one POST for all paths).
+ * Unknown dates stay null; a failure changes nothing.
+ */
+private fun withDates(repo: String, files: List<HfFile>): List<HfFile> = runCatching {
+    if (files.isEmpty()) return files
+    // A POST with a body: HfAuth.open reads the response before a body could be written, so it is opened here.
+    val c = java.net.URL("https://huggingface.co/api/models/$repo/paths-info/main").openConnection() as java.net.HttpURLConnection
+    try {
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.setRequestProperty("User-Agent", "BigMoeOnEdge2")
+        c.setRequestProperty("Content-Type", "application/json")
+        if (HfAuth.token.isNotBlank()) c.setRequestProperty("Authorization", "Bearer ${HfAuth.token}")
+        val body = JSONObject().put("paths", JSONArray(files.map { it.path })).put("expand", true).toString()
+        c.outputStream.use { it.write(body.toByteArray()) }
+        if (c.responseCode !in 200..299) return files
+        val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+        val dates = HashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            o.optJSONObject("lastCommit")?.optString("date")?.takeIf { it.length >= 10 }?.let { dates[o.optString("path")] = it.substring(0, 10) }
+        }
+        files.map { f -> dates[f.path]?.let { f.copy(date = it) } ?: f }
+    } finally {
+        c.disconnect()
+    }
+}.getOrDefault(files)
 
 /**
  * MoE or dense, from the GGUF header: reads the first MiB of the file with an HTTP range request and walks
@@ -451,9 +482,9 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
     fun openRepo(r: HfRepo) {
         if (expanded == r.id) { expanded = null; return }
         expanded = r.id
-        if (r.files != null) return
+        if (r.files != null && r.files.any { it.date != null }) return
         scope.launch {
-            val files = runCatching { withContext(Dispatchers.IO) { listGguf(r.id) } }
+            val files = runCatching { withContext(Dispatchers.IO) { withDates(r.id, r.files ?: listGguf(r.id)) } }
             files.onSuccess { list -> repos = repos.map { if (it.id == r.id) it.copy(files = list) else it } }
                 .onFailure { status = "Could not list ${r.id}: ${it.message}" }
         }
@@ -616,8 +647,15 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.name, style = MaterialTheme.typography.bodySmall)
+                                // Same name in two folders of a repo: the folder and the date tell them apart.
+                                val folder = m.parts.first().path.substringBeforeLast('/', "")
+                                val date = m.parts.mapNotNull { it.date }.maxOrNull()
                                 Text(
-                                    sizeText(m.bytes) + if (m.parts.size > 1) " in ${m.parts.size} parts" else "",
+                                    listOfNotNull(
+                                        sizeText(m.bytes) + if (m.parts.size > 1) " in ${m.parts.size} parts" else "",
+                                        date,
+                                        folder.takeIf { it.isNotEmpty() }?.let { "📁 $it" }
+                                    ).joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }

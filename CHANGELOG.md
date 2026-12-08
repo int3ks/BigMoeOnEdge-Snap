@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Download results show each file's date and folder.** An opened repository lists the date of each file's last commit (Hugging Face paths-info API, one POST per repo) and the repo folder it lies in, so two files of the same name in different folders can be told apart.
+
 - **Downloads ask "Where to?"**: the model folder's top level, one of its subfolders (two levels deep) or a new folder (created on the spot); the folder chosen last is preselected. All parts of a split model go into the chosen folder.
 
 - **Downloads: filter by file type.** Chips Model / Vision (mmproj) / MTP / Engram / LoRA on the Hugging Face page (several at once, none = all; remembered), applied to the search (only repos holding such a file) and to an opened repo's files. The type comes from the file name ("mmproj", "engram", "mtp"/"nextn", "lora" as words). Unsloth's engram tables (`.gguf_file`) are listed too.
