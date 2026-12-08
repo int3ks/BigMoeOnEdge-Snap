@@ -21,8 +21,13 @@ object Engram {
     const val TENSOR = "per_layer_token_embd.weight"
     private const val RESERVE = 256L shl 20
 
+    // "engram" as a word of its own (Unsloth's "-engram-Q8_0.gguf_file", our "-engram-<TYPE>.gguf"); not the model
+    // "-noEngram.gguf", which is a model and must stay in the model list.
+    private val ENGRAM_WORD = Regex("(^|[-_.])engram([-_.]|$)", RegexOption.IGNORE_CASE)
+
     fun isEngramName(name: String): Boolean =
-        name.contains("engram", ignoreCase = true) && (name.endsWith(".gguf", true) || name.endsWith(".gguf_file", true))
+        (name.endsWith(".gguf", true) || name.endsWith(".gguf_file", true)) &&
+            ENGRAM_WORD.containsMatchIn(name.substringBeforeLast('.'))
 
     /** Where the model keeps its table. */
     data class Info(
