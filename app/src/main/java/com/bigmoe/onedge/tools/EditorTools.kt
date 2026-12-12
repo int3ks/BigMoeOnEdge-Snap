@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import com.bigmoe.onedge.workspace.DiffUtil
 import com.bigmoe.onedge.workspace.FileKinds
 import com.bigmoe.onedge.workspace.Workspace
@@ -182,7 +184,7 @@ class EditLinesTool(
         ),
         listOf("path")
     )
-    override fun describe(arguments: JSONObject) = "Editing ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Editing {0}", arguments.optString("path"))
 
     private fun compute(arguments: JSONObject): Pair<String, String> {
         val path = arguments.requireString("path")
@@ -234,7 +236,7 @@ class ReplaceInFilesTool(
         ),
         listOf("find", "replace")
     )
-    override fun describe(arguments: JSONObject) = "Replacing \"${arguments.optString("find").take(30)}\" in files"
+    override fun describe(arguments: JSONObject) = t("Replacing \"{0}\" in files", arguments.optString("find").take(30))
 
     class Change(val path: String, val old: String, val new: String, val count: Int)
 
@@ -320,7 +322,7 @@ class UndoEditTool(
     override val category = ToolCategory.FILES
     override val description = "Undo the last edit_file / edit_lines / replace_in_files / overwrite of a file (repeat for earlier ones). Only edits since the app started are remembered."
     override val parametersSchema = toolSchema(listOf(Triple("path", "string", "")), listOf("path"))
-    override fun describe(arguments: JSONObject) = "Undoing the last edit of ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Undoing the last edit of {0}", arguments.optString("path"))
 
     override fun confirmation(arguments: JSONObject): ConfirmationRequest {
         val path = ws.normalize(arguments.requireString("path"))

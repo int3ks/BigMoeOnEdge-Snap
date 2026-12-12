@@ -465,18 +465,25 @@ fun ToolResultCard(body: String, modifier: Modifier = Modifier, toolMs: Long? = 
 
 /** Card title from a stored result ("[run_shell]\nexit code: 0 ..."): "Termux · exit 0 ✓", "Result: read_file". */
 internal fun toolResultTitle(body: String): String {
-    val name = Regex("^\\[([A-Za-z0-9_.-]+)\\]").find(body.trimStart())?.groupValues?.get(1) ?: return "Tool result"
-    if (name == "run_shell") {
-        val code = Regex("(?m)^exit code: (-?\\d+)").find(body)?.groupValues?.get(1)
-        return when {
-            body.contains("Cancelled by the user") -> "Termux · cancelled"
-            body.contains("No result after") -> "Termux · stopped (time limit)"
-            code == "0" -> "Termux · exit 0 ✓"
-            code != null -> "Termux · exit $code ✗"
-            else -> "Termux · error"
-        }
+    val name = toolResultName(body) ?: return com.bigmoe.onedge.core.t("Tool result")
+    toolOutcome(body)?.let { return "Termux · $it" }
+    return com.bigmoe.onedge.core.t("Result: {0}", name)
+}
+
+private fun toolResultName(body: String): String? =
+    Regex("^\\[([A-Za-z0-9_.-]+)\\]").find(body.trimStart())?.groupValues?.get(1)
+
+/** How a Termux command ended ("exit 0 ✓", "cancelled"); null for other tools. */
+internal fun toolOutcome(body: String): String? {
+    if (toolResultName(body) != "run_shell") return null
+    val code = Regex("(?m)^exit code: (-?\\d+)").find(body)?.groupValues?.get(1)
+    return when {
+        body.contains("Cancelled by the user") -> com.bigmoe.onedge.core.t("cancelled")
+        body.contains("No result after") -> com.bigmoe.onedge.core.t("stopped (time limit)")
+        code == "0" -> "exit 0 ✓"
+        code != null -> "exit $code ✗"
+        else -> com.bigmoe.onedge.core.t("error")
     }
-    return "Result: $name"
 }
 
 @Composable
@@ -551,8 +558,8 @@ private fun ThinkingBlock(
                     text = when {
                         isStreaming && isExpanded && liveElapsed != null -> "$thinkingWord ${formatDuration(liveElapsed)}"
                         isStreaming -> thinkingWord
-                        thinkingMs != null && thinkingMs > 0L -> "Thought for ${formatDuration(thinkingMs)}"
-                        else -> "Thinking"
+                        thinkingMs != null && thinkingMs > 0L -> com.bigmoe.onedge.core.t("Thought for {0}", formatDuration(thinkingMs))
+                        else -> com.bigmoe.onedge.core.t("Thinking")
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary

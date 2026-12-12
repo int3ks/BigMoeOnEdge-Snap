@@ -104,7 +104,7 @@ class GenerationManager(
             confirmation = answer
             // The status row says that it waits for the user (with Accept / Reject right there), instead of looking
             // like a running command; the tool's clock starts once it is approved.
-            update { copy(pendingConfirmation = request, liveStatus = "Waiting for your approval…", liveDetail = null) }
+            update { copy(pendingConfirmation = request, liveStatus = t("Waiting for your approval…"), liveDetail = null) }
             var approved = false
             try { answer.await().also { approved = it } } finally {
                 confirmation = null
@@ -122,7 +122,7 @@ class GenerationManager(
         toolManager.questionHandler = UserQuestionHandler { q ->
             val answer = CompletableDeferred<String?>()
             question = answer
-            update { copy(pendingQuestion = q, liveStatus = "Waiting for your answer…", liveDetail = null) }
+            update { copy(pendingQuestion = q, liveStatus = t("Waiting for your answer…"), liveDetail = null) }
             try { answer.await() } finally {
                 question = null
                 update { copy(pendingQuestion = null) }
@@ -158,7 +158,8 @@ class GenerationManager(
                         copy(
                             liveText = liveText + textChunk,
                             liveReasoning = liveReasoning + reasoningChunk,
-                            liveStatus = if (textChunk.isNotEmpty()) null else liveStatus,
+                            // Text or reasoning arriving ends a waiting line ("Reading the result…", "Waking …").
+                            liveStatus = if (textChunk.isNotEmpty() || (reasoningChunk.isNotEmpty() && pendingConfirmation == null && pendingQuestion == null)) null else liveStatus,
                             contextUsed = progress?.contextUsed ?: contextUsed
                         ).let { s -> progress?.let { s.withTokens(it.generatedTokens) } ?: s }
                     }
@@ -356,7 +357,7 @@ class GenerationManager(
         if (generationJob?.isActive != true) return
         // A pending ask_user question: cancel = dismiss it, the model gets "dismissed" and goes on.
         question?.let { it.complete(null); return }
-        update { copy(toolCancelling = true, liveStatus = "Stopping…") }
+        update { copy(toolCancelling = true, liveStatus = t("Stopping…")) }
         confirmation?.complete(false) // still waiting for approval: this call is declined, the model decides
         agentController.cancelRunningTools()
     }

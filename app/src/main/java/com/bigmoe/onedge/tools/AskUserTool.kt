@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,7 +35,7 @@ class AskUserTool(private val handler: () -> UserQuestionHandler?) : Tool {
             .put("items", JSONObject().put("type", "string")).put("minItems", 2).put("maxItems", MAX_OPTIONS)
     }
 
-    override fun describe(arguments: JSONObject) = "Waiting for your answer"
+    override fun describe(arguments: JSONObject) = t("Waiting for your answer")
 
     /** The user may take as long as they like. */
     override fun timeoutMs(arguments: JSONObject): Long = 24L * 3600L * 1000L

@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,7 +28,7 @@ class ImageSearchTool(
         put("required", JSONArray().put("query"))
     }
 
-    override fun describe(arguments: JSONObject): String = "Searching images for \"${arguments.optString("query").take(50)}\""
+    override fun describe(arguments: JSONObject): String = t("Searching images for \"{0}\"", arguments.optString("query").take(50))
 
     override suspend fun execute(arguments: JSONObject): String = withContext(Dispatchers.IO) {
         val query = arguments.optString("query", "").trim()

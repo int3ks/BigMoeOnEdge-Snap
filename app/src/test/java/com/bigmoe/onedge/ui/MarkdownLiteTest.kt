@@ -27,9 +27,10 @@ class MarkdownLiteTest {
     }
 
     @Test
-    fun parsesDelimitedPromptAsCopyableBlock() {
-        val blocks = MarkdownLite.parse("before\n---\nYou are an assistant.\nStart with the exact phrase.\n---\nafter")
-        assertTrue(blocks.any { it is MarkdownBlock.Prompt && it.text.contains("Start with the exact phrase") })
+    fun horizontalRulesStayProse() {
+        val blocks = MarkdownLite.parse("before\n---\n## Heading\ntext\n---\nafter")
+        assertTrue(blocks.none { it is MarkdownBlock.Prompt })
+        assertEquals(1, blocks.size)
     }
 
     @Test

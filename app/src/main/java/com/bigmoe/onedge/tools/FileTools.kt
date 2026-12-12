@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import com.bigmoe.onedge.workspace.DiffUtil
 import com.bigmoe.onedge.workspace.FileKinds
 import com.bigmoe.onedge.workspace.TextSearch
@@ -55,7 +57,7 @@ class ListFilesTool(private val ws: Workspace) : Tool {
         listOf(Triple("path", "string", "Folder (default: root)"), Triple("recursive", "boolean", "")),
         emptyList()
     )
-    override fun describe(arguments: JSONObject) = "Listing ${arguments.optString("path", "").ifBlank { "workspace" }}"
+    override fun describe(arguments: JSONObject) = t("Listing {0}", arguments.optString("path", "").ifBlank { t("workspace") })
     override suspend fun execute(arguments: JSONObject): String = wsCall {
         val path = arguments.optString("path", "")
         val entries = ws.list(path, arguments.optBoolLenient("recursive", false))
@@ -76,7 +78,7 @@ class ReadFileTool(private val ws: Workspace) : Tool {
         ),
         listOf("path")
     )
-    override fun describe(arguments: JSONObject) = "Reading ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Reading {0}", arguments.optString("path"))
     override suspend fun execute(arguments: JSONObject): String = wsCall {
         val path = arguments.requireString("path")
         val lines = ws.readText(path, 2_000_000).split("\n")
@@ -112,7 +114,7 @@ class SearchFilesTool(private val ws: Workspace) : Tool {
         ),
         listOf("query")
     )
-    override fun describe(arguments: JSONObject) = "Searching files for \"${arguments.optString("query").take(40)}\""
+    override fun describe(arguments: JSONObject) = t("Searching files for \"{0}\"", arguments.optString("query").take(40))
     override suspend fun execute(arguments: JSONObject): String = wsCall {
         val q = arguments.requireString("query")
         try {
@@ -141,7 +143,7 @@ class CreateFileTool(private val ws: Workspace, private val registry: ArtifactRe
         ),
         listOf("path", "content")
     )
-    override fun describe(arguments: JSONObject) = "Creating ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Creating {0}", arguments.optString("path"))
 
     override fun confirmation(arguments: JSONObject): ConfirmationRequest? {
         val path = arguments.requireString("path")
@@ -194,7 +196,7 @@ class EditFileTool(private val ws: Workspace, private val registry: ArtifactRegi
         ),
         listOf("path")
     )
-    override fun describe(arguments: JSONObject) = "Editing ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Editing {0}", arguments.optString("path"))
 
     private data class Edit(val old: String, val new: String, val all: Boolean)
 

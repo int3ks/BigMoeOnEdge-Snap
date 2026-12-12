@@ -47,7 +47,7 @@ class RequestToolsTool(
         listOf("group")
     )
 
-    override fun describe(arguments: JSONObject) = "Asking for tools: ${arguments.optString("group")}"
+    override fun describe(arguments: JSONObject) = t("Asking for tools: {0}", arguments.optString("group"))
 
     /** The user may take as long as they like to answer. */
     override fun timeoutMs(arguments: JSONObject): Long = 24L * 3600L * 1000L

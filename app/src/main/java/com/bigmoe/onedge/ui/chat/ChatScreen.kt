@@ -209,6 +209,21 @@ fun ChatScreen(
     // inside each lazy row made source discovery quadratic and repeated it during recomposition.
     // Tool rounds (calls without answer text and their results) fold into one line per run of actions.
     val displayItems = remember(uiState.messages) { groupActions(uiState.messages) }
+    // Open/closed work blocks, per turn (the user message's id): the live block keeps its state once it is saved.
+    val workExpanded = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val liveTurnId = remember(uiState.messages) { uiState.messages.lastOrNull { it.role == MessageRole.USER }?.id.orEmpty() }
+    val liveWork = if (showLiveBubble) LiveWork(
+        status = uiState.liveStatus,
+        reasoning = uiState.liveReasoning,
+        answering = uiState.liveText.isNotEmpty(),
+        timing = uiState.liveTiming,
+        telemetry = if (uiState.pendingConfirmation != null) null
+        else if (uiState.toolRunning) formatToolTelemetry(uiState.toolElapsedMs, uiState.toolLimitMs, uiState.toolQuietMs)
+        else formatStats(
+            uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
+            uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
+        )
+    ) else null
     val sourcesByAssistantId = remember(uiState.messages) {
         val result = HashMap<String, List<String>>()
         var currentTurnSources = linkedSetOf<String>()
@@ -420,7 +435,8 @@ fun ChatScreen(
                                     text = message.text,
                                     isUser = message.role == MessageRole.USER,
                                     additionalSources = turnTools,
-                                    reasoning = message.reasoning,
+                                    // The reasoning is in the turn's work block above the answer.
+                                    reasoning = null,
                                     toolCalls = message.toolCalls,
                                     artifacts = message.artifacts,
                                     onOpenArtifact = viewModel::openArtifact,
@@ -493,7 +509,16 @@ fun ChatScreen(
                             }
                             when (item) {
                                 is ChatDisplayItem.Single -> renderMessage(item.message)
-                                is ChatDisplayItem.Actions -> ActionGroupRow(item.messages, renderMessage)
+                                is ChatDisplayItem.Work -> {
+                                    // The trailing block of the running turn shows what it does right now.
+                                    val live = if (showLiveBubble && item.tail == null && item === displayItems.lastOrNull()) liveWork else null
+                                    TurnWorkBlock(
+                                        steps = remember(item) { workSteps(item.actions, item.tail) },
+                                        live = live,
+                                        expanded = workExpanded[item.turnId] == true,
+                                        onToggle = { workExpanded[item.turnId] = workExpanded[item.turnId] != true }
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                         }
@@ -520,13 +545,19 @@ fun ChatScreen(
                         if (showLiveBubble) {
                             item(key = "live_bubble") {
                               Column {
-                                if (uiState.liveText.isEmpty() && uiState.liveReasoning.isEmpty()) {
+                                // Until the turn's first tool round is saved, its work block lives here.
+                                val trailing = displayItems.lastOrNull()
+                                val workAbove = trailing is ChatDisplayItem.Work && trailing.tail == null
+                                if (!workAbove && (uiState.liveText.isEmpty() || uiState.liveReasoning.isNotBlank())) {
+                                    TurnWorkBlock(
+                                        steps = emptyList(),
+                                        live = liveWork,
+                                        expanded = workExpanded[liveTurnId] == true,
+                                        onToggle = { workExpanded[liveTurnId] = workExpanded[liveTurnId] != true }
+                                    )
+                                }
+                                if (uiState.pendingConfirmation != null || uiState.toolRunning) {
                                     LiveStatusRow(
-                                        uiState.liveStatus,
-                                        if (uiState.pendingConfirmation != null) null else if (uiState.toolRunning) formatToolTelemetry(uiState.toolElapsedMs, uiState.toolLimitMs, uiState.toolQuietMs) else formatStats(
-                                            uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
-                                            uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
-                                        ),
                                         detail = uiState.liveDetail,
                                         onCancel = if (uiState.toolRunning) viewModel::cancelTool else null,
                                         output = uiState.liveOutput,
@@ -534,43 +565,20 @@ fun ChatScreen(
                                         approval = uiState.pendingConfirmation,
                                         onApprove = { viewModel.resolveConfirmation(it) }
                                     )
-                                } else {
+                                }
+                                if (uiState.liveText.isNotEmpty()) {
                                     ChatMessageBubble(
                                         text = uiState.liveText,
                                         isUser = false,
-                                        isStreaming = uiState.liveText.isNotEmpty() || uiState.liveStatus == null,
-                                        reasoning = uiState.liveReasoning.ifEmpty { null },
-                                        isReasoningStreaming = uiState.liveText.isEmpty(),
-                                        // While only the reasoning streams: no changing numbers, just the folded block.
-                                        stats = if (uiState.liveText.isEmpty()) null else formatStats(
+                                        isStreaming = true,
+                                        stats = formatStats(
                                             uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
                                             uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
                                         ),
-                                        thinkingMs = uiState.liveTiming.thinkingMs,
-                                        thinkingStartedAt = uiState.liveTiming.phaseStartedAt.takeIf { uiState.liveTiming.phase == GenerationPhase.THINKING },
                                         onOpenCodeArtifact = viewModel::saveCodeAsArtifact,
                                         nativeUiEnabled = uiState.settings.interactiveUiEnabled,
                                         onNativeUiAction = viewModel::sendMessage
                                     )
-                                    uiState.liveStatus?.let {
-                                        LiveStatusRow(
-                                            it,
-                                            if (uiState.pendingConfirmation != null) null else if (uiState.toolRunning) formatToolTelemetry(uiState.toolElapsedMs, uiState.toolLimitMs, uiState.toolQuietMs) else formatStats(
-                                                uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
-                                                uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
-                                            ),
-                                            detail = uiState.liveDetail,
-                                            onCancel = if (uiState.toolRunning) viewModel::cancelTool else null,
-                                            output = uiState.liveOutput,
-                                            cancelling = uiState.toolCancelling,
-                                            approval = uiState.pendingConfirmation,
-                                            onApprove = { viewModel.resolveConfirmation(it) }
-                                        )
-                                    }
-                                    if (!uiState.toolRunning && uiState.pendingConfirmation == null) {
-                                        // Phase timer, "Thought for", prefill speed (BigMoeOnEdge+); the decode speed is in the stats above.
-                                        LiveStatusLine(uiState.liveTiming.copy(decodeTokensPerSecond = 0.0))
-                                    }
                                 }
                               }
                             }
@@ -892,9 +900,6 @@ private fun NoticeBar(text: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun LiveStatusRow(
-    /** null = the prompt is being read; [StatusWords.READING_RESULT] = a tool result is: both show changing words. */
-    status: String?,
-    telemetry: String? = null,
     detail: String? = null,
     onCancel: (() -> Unit)? = null,
     /** A running command's output so far: folded to its last line ([detail]), unfolds to all of it. */
@@ -905,28 +910,17 @@ private fun LiveStatusRow(
     onApprove: (Boolean) -> Unit = {}
 ) {
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    // Folded by default: only the dots and the status. Telemetry and a command's output on tap.
+    // The moving cue and the status are in the work block; here only approval / Cancel and a command's output.
     var details by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val hasDetails = !telemetry.isNullOrBlank() || !output.isNullOrBlank() || !detail.isNullOrBlank()
+    val hasDetails = !output.isNullOrBlank() || !detail.isNullOrBlank()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = if (hasDetails) Modifier.clickable { details = !details } else Modifier
         ) {
-            WorkingDots()
-            val text = when (status) {
-                null -> rememberStatusWord(StatusWords.READING)
-                StatusWords.READING_RESULT -> rememberStatusWord(StatusWords.RESULT)
-                else -> status
-            }
-            Text(
-                text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
-                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
             if (hasDetails) {
-                com.bigmoe.onedge.ui.common.Tip(if (details) t("Hide details") else t("Show speed, tokens and output")) {
+                com.bigmoe.onedge.ui.common.Tip(if (details) "Hide the output" else "Show the command's output") {
                     Icon(
                         imageVector = if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null, tint = MaterialTheme.colorScheme.secondary,
@@ -951,15 +945,8 @@ private fun LiveStatusRow(
                     enabled = !cancelling,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier.height(30.dp)
-                ) { Text(if (cancelling) "Stopping…" else "Cancel", style = MaterialTheme.typography.labelMedium) }
+                ) { Text(if (cancelling) t("Stopping…") else t("Cancel"), style = MaterialTheme.typography.labelMedium) }
             }
-        }
-        if (details && !telemetry.isNullOrBlank()) {
-            // Own line: in the status row a long telemetry took the whole width and squeezed the status to nothing.
-            Text(
-                telemetry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(start = 16.dp, top = 2.dp)
-            )
         }
         val mono = androidx.compose.ui.text.font.FontFamily.Monospace
         if (approval != null) {
@@ -980,13 +967,13 @@ private fun LiveStatusRow(
                     .clickable { expanded = !expanded }
             ) {
                 Text(
-                    if (expanded) "▾ Output" else "▸ Output",
+                    (if (expanded) "▾ " else "▸ ") + t("Output"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary
                 )
                 if (expanded) {
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     Text(
-                        "Copy",
+                        t("Copy"),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(output.trimEnd())) }
                     )
@@ -1079,11 +1066,15 @@ private fun chatHeaderModelLine(modelName: String?): String? {
         } ?: "")
 }
 
-/** One row of the chat list: a normal message, or a run of agent actions shown as one foldable line. */
+/** One row of the chat list: a normal message, or a turn's work (reasoning, tool calls, results) as one foldable block. */
 sealed interface ChatDisplayItem {
     val key: String
     data class Single(val message: ChatMessageUiModel) : ChatDisplayItem { override val key get() = message.id }
-    data class Actions(val messages: List<ChatMessageUiModel>) : ChatDisplayItem { override val key get() = "actions_" + messages.first().id }
+
+    /** [actions]: tool rounds and results; [tail]: the answer after them whose reasoning the block shows. */
+    data class Work(val turnId: String, val actions: List<ChatMessageUiModel>, val tail: ChatMessageUiModel?) : ChatDisplayItem {
+        override val key get() = "work_" + (actions.firstOrNull() ?: tail)?.id
+    }
 }
 
 /** A tool call round without answer text, or a tool result (image results stay visible as cards). */
@@ -1096,52 +1087,19 @@ private fun isAction(m: ChatMessageUiModel): Boolean = when (m.role) {
 internal fun groupActions(messages: List<ChatMessageUiModel>): List<ChatDisplayItem> {
     val out = ArrayList<ChatDisplayItem>()
     var run = ArrayList<ChatMessageUiModel>()
-    fun flush() { if (run.isNotEmpty()) { out.add(ChatDisplayItem.Actions(run)); run = ArrayList() } }
+    var turnId = ""
     for (m in messages) {
-        if (isAction(m)) run.add(m) else { flush(); out.add(ChatDisplayItem.Single(m)) }
+        if (isAction(m)) { run.add(m); continue }
+        val thinks = m.role == MessageRole.ASSISTANT && !m.reasoning.isNullOrBlank()
+        if (run.isNotEmpty() || thinks) {
+            out.add(ChatDisplayItem.Work(turnId, run, m.takeIf { thinks }))
+            run = ArrayList()
+        }
+        if (m.role == MessageRole.USER) turnId = m.id
+        out.add(ChatDisplayItem.Single(m))
     }
-    flush()
+    if (run.isNotEmpty()) out.add(ChatDisplayItem.Work(turnId, run, null))
     return out
-}
-
-/** Folded: the latest action and how many there were; a tap shows every call and result as before. */
-@Composable
-private fun ActionGroupRow(messages: List<ChatMessageUiModel>, renderMessage: @Composable (ChatMessageUiModel) -> Unit) {
-    var expanded by remember(messages.first().id) { mutableStateOf(false) }
-    val steps = messages.count { it.role == MessageRole.ASSISTANT }.coerceAtLeast(1)
-    val latest = messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.toolCalls?.lastOrNull()
-        ?: toolResultTitle(messages.last().text)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Default.Build,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(14.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = if (steps > 1) "$latest · " + t("{0} steps", steps) else latest,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Icon(
-            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = if (expanded) "Collapse" else "Expand",
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(16.dp)
-        )
-    }
-    if (expanded) Column { messages.forEach { renderMessage(it) } }
 }
 
 

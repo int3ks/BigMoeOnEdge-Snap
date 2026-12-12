@@ -24,7 +24,15 @@ data class RemoteServer(
     /** Model name sent with each request; blank = the server's default (llama-server ignores it). */
     val model: String = "",
     /** Context size the app plans the history for (the server has its own limit). */
-    val contextSize: Int = 32768
+    val contextSize: Int = 32768,
+    /** Wake-on-LAN: the machine's MAC address; blank = no waking. */
+    val wolMac: String = "",
+    /** Optional external target for the magic packet (e.g. home.inteks.org, forwarded by the router); blank = none. */
+    val wolHost: String = "",
+    /** Port of [wolHost]; 0 = 9. */
+    val wolPort: Int = 0,
+    /** How long to wait for the machine to answer after waking it, in seconds. */
+    val wolTimeoutS: Int = 120
 ) {
     val path: String get() = REMOTE_PREFIX + id
 
@@ -38,6 +46,7 @@ data class RemoteServer(
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("baseUrl", baseUrl).put("apiKey", apiKey)
         .put("model", model).put("contextSize", contextSize)
+        .put("wolMac", wolMac).put("wolHost", wolHost).put("wolPort", wolPort).put("wolTimeoutS", wolTimeoutS)
 
     companion object {
         const val REMOTE_PREFIX = "remote:"
@@ -52,7 +61,11 @@ data class RemoteServer(
                 baseUrl = o.optString("baseUrl"),
                 apiKey = o.optString("apiKey"),
                 model = o.optString("model"),
-                contextSize = o.optInt("contextSize", 32768).coerceAtLeast(1024)
+                contextSize = o.optInt("contextSize", 32768).coerceAtLeast(1024),
+                wolMac = o.optString("wolMac"),
+                wolHost = o.optString("wolHost"),
+                wolPort = o.optInt("wolPort", 0),
+                wolTimeoutS = o.optInt("wolTimeoutS", 120)
             )
         }
     }

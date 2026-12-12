@@ -278,6 +278,8 @@ sealed interface EngineEvent {
     data class Progress(val generatedTokens: Int, val contextUsed: Int = 0, val atNs: Long = System.nanoTime()) : EngineEvent
     data class Answer(val delta: String) : EngineEvent
     data class Reasoning(val delta: String) : EngineEvent
+    /** A line for the chat's live status while nothing streams yet (e.g. waking a server model's machine). */
+    data class Status(val text: String) : EngineEvent
     data class Finished(
         val ok: Boolean,
         val cancelled: Boolean,

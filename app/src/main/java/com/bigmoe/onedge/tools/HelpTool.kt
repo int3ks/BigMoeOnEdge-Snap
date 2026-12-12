@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -91,7 +93,7 @@ class AppHelpTool(private val index: HelpIndex) : Tool {
         listOf("query")
     )
     override val parallelSafe = true
-    override fun describe(arguments: JSONObject) = "Looking up: ${arguments.optString("query").take(50)}"
+    override fun describe(arguments: JSONObject) = t("Looking up: {0}", arguments.optString("query").take(50))
 
     override suspend fun execute(arguments: JSONObject): String {
         val query = arguments.requireString("query")

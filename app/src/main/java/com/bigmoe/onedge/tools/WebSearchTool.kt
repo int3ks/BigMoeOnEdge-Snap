@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -33,7 +35,7 @@ class WebSearchTool(
     override val parallelSafe: Boolean = true
 
     override fun describe(arguments: JSONObject): String =
-        "Searching the web for \"${arguments.optString("query").take(50)}\""
+        t("Searching the web for \"{0}\"", arguments.optString("query").take(50))
 
     override val description: String =
         "Search the web for current information and recent events."

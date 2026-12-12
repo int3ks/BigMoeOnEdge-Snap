@@ -654,7 +654,7 @@ class ChatViewModel(
             return
         }
         val composerKey = _uiState.value.currentSession?.id ?: ChatDraftState.NEW_CHAT_KEY
-        _uiState.update { it.copy(isGenerating = true, isPreparingMessage = true, preparingSessionId = it.currentSession?.id, liveText = "", liveReasoning = "", liveStatus = "Choosing…", notice = null) }
+        _uiState.update { it.copy(isGenerating = true, isPreparingMessage = true, preparingSessionId = it.currentSession?.id, liveText = "", liveReasoning = "", liveStatus = t("Choosing…"), notice = null) }
         viewModelScope.launch {
             try {
                 var session = _uiState.value.currentSession
@@ -977,7 +977,7 @@ class ChatViewModel(
     private fun onAgentEvent(ev: AgentEvent) {
         when (ev) {
             is AgentEvent.Text -> _uiState.update { it.copy(liveText = it.liveText + ev.delta, liveStatus = null) }
-            is AgentEvent.Reasoning -> _uiState.update { it.copy(liveReasoning = it.liveReasoning + ev.delta) }
+            is AgentEvent.Reasoning -> _uiState.update { it.copy(liveReasoning = it.liveReasoning + ev.delta, liveStatus = null) }
             is AgentEvent.ToolStarted -> _uiState.update {
                 it.copy(liveStatus = if (ev.name == "web_search") statusForTool(ev.name, ev.arguments) else toolManager.describeCall(ev.name, ev.arguments) + "…")
             }
@@ -1424,9 +1424,9 @@ class ChatViewModel(
     companion object {
         /** "Searching the web for “cats”…" for the search tool, "Running x…" otherwise. */
         fun statusForTool(name: String, argumentsJson: String): String {
-            if (name != "web_search") return "Running $name…"
+            if (name != "web_search") return t("Running {0}…", name)
             val q = runCatching { org.json.JSONObject(argumentsJson).optString("query") }.getOrNull().orEmpty().trim()
-            return if (q.isEmpty()) "Searching the web…" else "Searching the web for \u201C${q.take(60)}\u201D…"
+            return if (q.isEmpty()) t("Searching the web…") else t("Searching the web for “{0}”…", q.take(60))
         }
 
         const val NOTICE_NO_VISION =

@@ -1,4 +1,8 @@
 December 2026
+• Chat: a turn's work (thinking, tool calls, results) is one foldable block like in Claude — one moving cue while it works, a summary afterwards; opened it lists the steps, each step opens on its own.
+• Status texts (tool calls, timings, "Thought for …") follow the app language.
+• Server models: Wake-on-LAN — MAC address, optional external address (e.g. your DynDNS name + port); the PC is woken when it does not answer.
+• Fix: two "---" lines in an answer no longer turn the text between them into a "Prompt" box.
 • Chat: the thinking button is a menu — thinking off/on or the model's effort levels (low, high, xhigh …) and a decoding preset per chat.
 • Downloads ask which (sub)folder of the model folder to save into, or create a new one.
 • Downloads: filter by type (model, mmproj, MTP, engram, LoRA).

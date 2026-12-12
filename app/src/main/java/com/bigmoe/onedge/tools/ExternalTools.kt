@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -157,7 +159,7 @@ class HttpExternalTool(
         put("required", JSONArray(entry.params.filter { it.required }.map { it.name }))
     }
 
-    override fun describe(arguments: JSONObject): String = "Calling $name"
+    override fun describe(arguments: JSONObject): String = t("Calling {0}", name)
 
     override fun confirmation(arguments: JSONObject): ConfirmationRequest? {
         if (!entry.askFirst) return null
@@ -261,7 +263,7 @@ class McpExternalTool(
         schema
     }
 
-    override fun describe(arguments: JSONObject): String = "Calling ${def.name} on ${entry.name}"
+    override fun describe(arguments: JSONObject): String = t("Calling {0} on {1}", def.name, entry.name)
 
     override fun confirmation(arguments: JSONObject): ConfirmationRequest? {
         if (!entry.askFirst) return null

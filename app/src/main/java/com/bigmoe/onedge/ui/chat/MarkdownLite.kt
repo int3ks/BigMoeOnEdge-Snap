@@ -21,7 +21,8 @@ object MarkdownLite {
 
     /**
      * Fence tags that mark a block as a prompt/template/instruction instead of code. They get the prompt card
-     * (label + Copy of the complete content) rather than syntax highlighting.
+     * (label + Copy of the complete content) rather than syntax highlighting. A pair of `---` lines is NOT a
+     * prompt: models use `---` as section separators, so it stays a horizontal rule.
      */
     private val PROMPT_TAGS: Map<String, String> = mapOf(
         "prompt" to "Prompt",
@@ -40,18 +41,11 @@ object MarkdownLite {
         val prose = StringBuilder()
         var code: StringBuilder? = null
         var fence: FenceOpen? = null
-        var prompt: StringBuilder? = null
 
         fun flushProse() {
             val value = prose.toString().trimEnd()
             if (value.isNotBlank()) blocks.add(MarkdownBlock.Paragraph(value))
             prose.setLength(0)
-        }
-
-        fun flushPrompt() {
-            val value = prompt?.toString()?.trim() ?: return
-            if (value.isNotBlank()) blocks.add(MarkdownBlock.Prompt(value))
-            prompt = null
         }
 
         fun emitFence(open: FenceOpen, content: String, closed: Boolean) {
@@ -80,16 +74,6 @@ object MarkdownLite {
                 continue
             }
 
-            if (prompt != null) {
-                if (PROMPT_DELIMITER.matches(line.trim())) {
-                    flushPrompt()
-                } else {
-                    prompt!!.append(line).append('\n')
-                }
-                i++
-                continue
-            }
-
             val opening = CodeFences.parseOpen(line)
             if (opening != null) {
                 flushProse()
@@ -97,17 +81,6 @@ object MarkdownLite {
                 code = StringBuilder()
                 i++
                 continue
-            }
-
-            if (PROMPT_DELIMITER.matches(line.trim())) {
-                // Treat --- as a prompt delimiter only when a matching closing delimiter exists.
-                val close = (i + 1 until lines.size).firstOrNull { PROMPT_DELIMITER.matches(lines[it].trim()) }
-                if (close != null) {
-                    flushProse()
-                    prompt = StringBuilder()
-                    i++
-                    continue
-                }
             }
 
             // Display math on its own line(s). An unclosed one (still streaming in) stays ordinary text until it closes.
@@ -128,15 +101,10 @@ object MarkdownLite {
         if (openFence != null) {
             // While streaming, an open fence is still a code block; it remains visible but has no destructive/open action.
             emitFence(openFence, code.toString().trimEnd('\n'), false)
-        } else if (prompt != null) {
-            // Malformed/incomplete prompt block: preserve it as ordinary text.
-            prose.append("---\n").append(prompt.toString())
         }
         flushProse()
         return blocks
     }
-
-    private val PROMPT_DELIMITER = Regex("^\\s*---\\s*$")
 
     private class DisplayMath(val tex: String, val after: String, val next: Int)
 

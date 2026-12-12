@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.OnEdgeApplication
 import com.bigmoe.onedge.core.EngineState
 import com.bigmoe.onedge.core.RemoteServer
+import com.bigmoe.onedge.core.WakeOnLan
+import com.bigmoe.onedge.core.t
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 
 /** Models page: server models behind an OpenAI-compatible API (llama-server on the PC, ...). */
 @Composable
@@ -56,7 +60,8 @@ fun RemoteServersCard(viewModel: ModelViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            s.baseUrl + (s.model.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()) + if (isLoaded) " • Loaded" else "",
+                            s.baseUrl + (s.model.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()) +
+                                (if (s.wolMac.isNotBlank()) " • WoL" else "") + if (isLoaded) " • Loaded" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -99,13 +104,31 @@ private fun RemoteServerDialog(
     var key by remember { mutableStateOf(initial.apiKey) }
     var model by remember { mutableStateOf(initial.model) }
     var ctx by remember { mutableStateOf(initial.contextSize.toString()) }
-    val valid = name.isNotBlank() && (url.startsWith("http://") || url.startsWith("https://")) && url.length > 10
+    var mac by remember { mutableStateOf(initial.wolMac) }
+    var wolHost by remember { mutableStateOf(initial.wolHost) }
+    var wolPort by remember { mutableStateOf(if (initial.wolPort > 0) initial.wolPort.toString() else "") }
+    var wolWait by remember { mutableStateOf(initial.wolTimeoutS.toString()) }
+    var advanced by remember { mutableStateOf(initial.wolMac.isNotBlank()) }
+    var wakeResult by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val macOk = mac.isBlank() || WakeOnLan.parseMac(mac) != null
+    val valid = name.isNotBlank() && (url.startsWith("http://") || url.startsWith("https://")) && url.length > 10 && macOk
+    fun edited() = initial.copy(
+        name = name.trim(), baseUrl = url, apiKey = key, model = model,
+        contextSize = (ctx.toIntOrNull() ?: 32768).coerceIn(1024, 2_000_000),
+        wolMac = mac.trim(), wolHost = wolHost.trim(),
+        wolPort = wolPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 0,
+        wolTimeoutS = (wolWait.toIntOrNull() ?: 120).coerceIn(10, 600)
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add server model" else "Edit server model") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+            ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(
                     url, { url = it.trim() }, label = { Text("Base URL (…/v1)") }, singleLine = true,
@@ -120,6 +143,56 @@ private fun RemoteServerDialog(
                     ctx, { ctx = it.filter(Char::isDigit) }, label = { Text("Context size (tokens)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                com.bigmoe.onedge.ui.common.Tip("Wake-on-LAN and other extra settings") {
+                    TextButton(onClick = { advanced = !advanced }) {
+                        Text((if (advanced) "▾ " else "▸ ") + t("Advanced: Wake-on-LAN"))
+                    }
+                }
+                if (advanced) {
+                    Text(
+                        t("Wakes the machine when the server does not answer: magic packets go to its IP (ports 9 and 7), to the LAN broadcast and, if set, to the external address. Then the app waits until the server answers."),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        mac, { mac = it.trim() }, label = { Text(t("MAC address (blank = no waking)")) }, singleLine = true,
+                        isError = !macOk, placeholder = { Text("AA:BB:CC:DD:EE:FF") }
+                    )
+                    OutlinedTextField(
+                        wolHost, { wolHost = it.trim() }, label = { Text(t("External address (optional)")) }, singleLine = true,
+                        placeholder = { Text("home.example.org") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            wolPort, { wolPort = it.filter(Char::isDigit).take(5) }, label = { Text(t("Its port (9)")) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            wolWait, { wolWait = it.filter(Char::isDigit).take(3) }, label = { Text(t("Wait (s)")) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                        )
+                    }
+                    com.bigmoe.onedge.ui.common.Tip("Send the magic packet now and wait until the server answers") {
+                        OutlinedButton(
+                            enabled = valid && mac.isNotBlank() && wakeResult != WAKING,
+                            onClick = {
+                                wakeResult = WAKING
+                                scope.launch {
+                                    val server = edited()
+                                    // Sends even when the server already answers (a test of the packet itself).
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WakeOnLan.send(server) }
+                                    wakeResult = WakeOnLan.wakeAndWait(server) { wakeResult = it } ?: t("The server answers.")
+                                }
+                            }
+                        ) { Text(t("Wake now")) }
+                    }
+                    wakeResult?.let {
+                        Text(
+                            if (it == WAKING) t("Sending…") else it,
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "The API key stays in the app and in your own OneDrive (sync); it is not part of the settings export.",
@@ -129,15 +202,11 @@ private fun RemoteServerDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                onSave(
-                    initial.copy(
-                        name = name.trim(), baseUrl = url, apiKey = key, model = model,
-                        contextSize = (ctx.toIntOrNull() ?: 32768).coerceIn(1024, 2_000_000)
-                    )
-                )
-            }) { Text("Save") }
+            TextButton(enabled = valid, onClick = { onSave(edited()) }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+/** wakeResult while the Wake now test runs. */
+private const val WAKING = "\u0000waking"

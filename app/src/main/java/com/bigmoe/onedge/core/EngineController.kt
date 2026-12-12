@@ -793,7 +793,7 @@ class EngineController(
     }
 
     /** A server model "load": check that the server answers, then report it as the ready model. */
-    private fun loadRemote(path: String, config: LoadConfig): String? {
+    private suspend fun loadRemote(path: String, config: LoadConfig): String? {
         val server = remoteServerProvider(path)
         if (server == null) {
             val msg = "Server model not found (deleted?)."
@@ -805,6 +805,11 @@ class EngineController(
         engineStateKey = null
         _state.value = EngineState.Loading(path, System.currentTimeMillis())
         val t0 = System.nanoTime()
+        // Asleep? Wake the machine first (Wake-on-LAN, when the server entry has a MAC address).
+        WakeOnLan.wakeAndWait(server, ioDispatcher)?.let { err ->
+            _state.value = EngineState.Failed(path, err)
+            return err
+        }
         remote.check(server)?.let { err ->
             _state.value = EngineState.Failed(path, err)
             return err
@@ -847,6 +852,11 @@ class EngineController(
             )
             val prepared = ContextPlanner.prepare(request.history, request.prompt, budget)
             engineStateKey = null
+            // The machine may have gone to sleep since it was "loaded": wake it again before the request.
+            WakeOnLan.wakeAndWait(server, ioDispatcher) { emit(EngineEvent.Status(it)) }?.let { err ->
+                emit(failed(err))
+                return@flow
+            }
             emitAll(remote.generate(server, request, prepared.history, prepared.prompt))
         } finally {
             generating.set(false)

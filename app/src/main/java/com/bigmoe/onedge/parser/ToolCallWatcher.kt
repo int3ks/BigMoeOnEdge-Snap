@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.parser
 
+import com.bigmoe.onedge.core.t
+
 /**
  * Notices, while the answer streams in, that the model is writing a tool call, and which one: the call is hidden from
  * the chat, so without this a long create_file looks like a frozen "Reading…". Returns a new label only when it
@@ -28,9 +30,9 @@ class ToolCallWatcher {
         val name = (NAME.find(head) ?: XML_NAME.find(head))?.groupValues?.get(1)
         val target = if (name == null) null else (PATH.find(head) ?: COMMAND.find(head) ?: XML_TARGET.find(head))?.groupValues?.get(1)?.trim()
         val label = when {
-            name == null -> "Writing a tool call…"
-            target.isNullOrBlank() -> "Writing $name…"
-            else -> "Writing $name: ${target.take(60)}…"
+            name == null -> t("Writing a tool call…")
+            target.isNullOrBlank() -> t("Writing {0}…", name)
+            else -> t("Writing {0}: {1}…", name, target.take(60))
         }
         if (label == last) return null
         last = label

@@ -26,7 +26,7 @@ fun LiveStatusLine(timing: LiveTiming, modifier: Modifier = Modifier) {
             delay(250)
         }
     }
-    Row(modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = formatLiveStatus(timing, now),
             style = MaterialTheme.typography.labelSmall,

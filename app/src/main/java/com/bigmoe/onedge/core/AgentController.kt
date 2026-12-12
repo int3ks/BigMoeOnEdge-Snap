@@ -447,6 +447,7 @@ class AgentController(
                         emit(AgentEvent.Reasoning(ev.delta))
                     }
                     is EngineEvent.Finished -> finished = ev
+                    is EngineEvent.Status -> emit(AgentEvent.ToolProgress(ev.text))
                 }
             }
             show(parser.flush())

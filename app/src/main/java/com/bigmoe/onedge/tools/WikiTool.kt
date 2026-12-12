@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import android.content.Context
 import android.os.Build
 import android.os.Environment
@@ -291,7 +293,7 @@ class WikiSearchTool(private val index: WikiIndex) : Tool {
         listOf("query")
     )
     override val parallelSafe = true
-    override fun describe(arguments: JSONObject) = "Searching the wiki: ${arguments.optString("query").take(50)}"
+    override fun describe(arguments: JSONObject) = t("Searching the wiki: {0}", arguments.optString("query").take(50))
 
     override suspend fun execute(arguments: JSONObject): String {
         val query = arguments.requireString("query")

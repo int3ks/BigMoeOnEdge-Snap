@@ -1,5 +1,7 @@
 package com.bigmoe.onedge.tools
 
+import com.bigmoe.onedge.core.t
+
 import com.bigmoe.onedge.workspace.CodeAnalysis
 import com.bigmoe.onedge.workspace.TextSearch
 import com.bigmoe.onedge.workspace.Workspace
@@ -20,7 +22,7 @@ class SearchCodeTool(private val ws: Workspace) : Tool {
         ),
         listOf("query")
     )
-    override fun describe(arguments: JSONObject) = "Searching code for \"${arguments.optString("query").take(40)}\""
+    override fun describe(arguments: JSONObject) = t("Searching code for \"{0}\"", arguments.optString("query").take(40))
     override suspend fun execute(arguments: JSONObject): String {
         val q = arguments.requireString("query")
         val exts = arguments.optString("extensions", "").split(',').map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.toSet()
@@ -44,7 +46,7 @@ class AnalyzeCodeTool(private val ws: Workspace) : Tool {
     override val category = ToolCategory.CODE
     override val description = "Summary of a source file: size, functions/classes with line numbers, imports, TODOs, bracket balance."
     override val parametersSchema = toolSchema(listOf(Triple("path", "string", "")), listOf("path"))
-    override fun describe(arguments: JSONObject) = "Analyzing ${arguments.optString("path")}"
+    override fun describe(arguments: JSONObject) = t("Analyzing {0}", arguments.optString("path"))
     override suspend fun execute(arguments: JSONObject): String {
         val path = arguments.requireString("path")
         val text = try { ws.readText(path, 2_000_000) } catch (e: WorkspaceException) { throw ToolInputException(e.message ?: "bad path") }
@@ -62,7 +64,7 @@ class RunJavaScriptTool(private val runner: JavaScriptRunner) : Tool {
     override val category = ToolCategory.CODE
     override val description = "Run JavaScript in an isolated sandbox (no network, no files). Returns console.log output and the last expression's value. Cannot run Python or Kotlin."
     override val parametersSchema = toolSchema(listOf(Triple("code", "string", "")), listOf("code"))
-    override fun describe(arguments: JSONObject) = "Running JavaScript"
+    override fun describe(arguments: JSONObject) = t("Running JavaScript")
     override suspend fun execute(arguments: JSONObject): String {
         val code = arguments.requireString("code")
         if (code.length > 20_000) throw ToolInputException("code is too long (limit 20000 characters)")

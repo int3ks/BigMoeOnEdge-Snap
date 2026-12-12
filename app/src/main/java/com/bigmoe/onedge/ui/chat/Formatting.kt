@@ -1,5 +1,6 @@
 package com.bigmoe.onedge.ui.chat
 
+import com.bigmoe.onedge.core.t
 import com.bigmoe.onedge.core.GenerationPhase
 
 /**
@@ -67,21 +68,21 @@ fun prefillSpeed(tokens: Int?, ms: Long?): Double? {
  * "Thinking 8.1 s • Prefill 42 tok/s (412 tok, 9.8 s) • Generation 6.7 tok/s". [nowMs] is passed in so the caller
  * can tick it and tests can fix it.
  */
-fun formatLiveStatus(t: LiveTiming, nowMs: Long): String {
+fun formatLiveStatus(timing: LiveTiming, nowMs: Long): String {
     val parts = ArrayList<String>()
-    val inPhase = if (t.phaseStartedAt > 0L) maxOf(0L, nowMs - t.phaseStartedAt) else 0L
-    when (t.phase) {
-        GenerationPhase.PROMPT -> parts.add("Reading prompt ${formatDuration(inPhase)}")
-        GenerationPhase.THINKING -> parts.add("Thinking ${formatDuration(inPhase)}")
-        GenerationPhase.ANSWERING -> parts.add("Answering")
-        GenerationPhase.COMPACTING -> parts.add("Summarizing earlier messages ${formatDuration(inPhase)}")
-        GenerationPhase.TOOL -> parts.add("Using ${t.toolNames.take(3).joinToString(", ").ifBlank { "a tool" }} ${formatDuration(inPhase)}")
+    val inPhase = if (timing.phaseStartedAt > 0L) maxOf(0L, nowMs - timing.phaseStartedAt) else 0L
+    when (timing.phase) {
+        GenerationPhase.PROMPT -> parts.add(t("Reading prompt {0}", formatDuration(inPhase)))
+        GenerationPhase.THINKING -> parts.add(t("Thinking {0}", formatDuration(inPhase)))
+        GenerationPhase.ANSWERING -> parts.add(t("Answering"))
+        GenerationPhase.COMPACTING -> parts.add(t("Summarizing earlier messages {0}", formatDuration(inPhase)))
+        GenerationPhase.TOOL -> parts.add(t("Using {0} {1}", timing.toolNames.take(3).joinToString(", ").ifBlank { t("a tool") }, formatDuration(inPhase)))
     }
-    if (t.phase != GenerationPhase.THINKING && t.thinkingMs != null && t.thinkingMs > 0L) parts.add("Thought for ${formatDuration(t.thinkingMs)}")
-    if (t.phase != GenerationPhase.TOOL && t.toolMs != null) parts.add("Tools took ${formatDuration(t.toolMs)}")
-    prefillSpeed(t.prefillTokens, t.prefillMs)?.let {
-        parts.add(String.format(java.util.Locale.US, "Prefill %.0f tok/s (%d tok, %s)", it, t.prefillTokens, formatDuration(t.prefillMs)))
+    if (timing.phase != GenerationPhase.THINKING && timing.thinkingMs != null && timing.thinkingMs > 0L) parts.add(t("Thought for {0}", formatDuration(timing.thinkingMs)))
+    if (timing.phase != GenerationPhase.TOOL && timing.toolMs != null) parts.add(t("Tools took {0}", formatDuration(timing.toolMs)))
+    prefillSpeed(timing.prefillTokens, timing.prefillMs)?.let {
+        parts.add(t("Prefill {0} tok/s ({1} tok, {2})", String.format(java.util.Locale.US, "%.0f", it), timing.prefillTokens, formatDuration(timing.prefillMs)))
     }
-    if (t.decodeTokensPerSecond > 0.0) parts.add(String.format(java.util.Locale.US, "Generation %.1f tok/s", t.decodeTokensPerSecond))
+    if (timing.decodeTokensPerSecond > 0.0) parts.add(t("Generation {0} tok/s", String.format(java.util.Locale.US, "%.1f", timing.decodeTokensPerSecond)))
     return parts.joinToString(" • ")
 }
