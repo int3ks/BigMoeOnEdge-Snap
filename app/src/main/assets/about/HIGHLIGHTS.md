@@ -1,4 +1,5 @@
 December 2026
+• Chat: the folded work line shows seconds while reading and t/s while thinking, with words that fit the step (reading, pondering, researching, working).
 • Chat: a turn's work (thinking, tool calls, results) is one foldable block like in Claude — one moving cue while it works, a summary afterwards; opened it lists the steps, each step opens on its own.
 • Status texts (tool calls, timings, "Thought for …") follow the app language.
 • Server models: Wake-on-LAN — MAC address, optional external address (e.g. your DynDNS name + port); the PC is woken when it does not answer.

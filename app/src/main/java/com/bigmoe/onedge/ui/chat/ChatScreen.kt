@@ -222,7 +222,8 @@ fun ChatScreen(
         else formatStats(
             uiState.liveTokensPerSecond, null, uiState.generationTokens, null,
             uiState.generationElapsedMs, uiState.contextUsed.takeIf { it > 0 }, uiState.contextTotal
-        )
+        ),
+        waitingForUser = uiState.pendingConfirmation != null || uiState.pendingQuestion != null
     ) else null
     val sourcesByAssistantId = remember(uiState.messages) {
         val result = HashMap<String, List<String>>()

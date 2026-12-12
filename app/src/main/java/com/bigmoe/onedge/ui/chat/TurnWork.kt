@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +48,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bigmoe.onedge.core.GenerationPhase
 import com.bigmoe.onedge.core.t
+import kotlinx.coroutines.delay
 import com.bigmoe.onedge.data.local.entity.MessageRole
 import com.bigmoe.onedge.ui.common.Tip
 
@@ -108,7 +111,9 @@ internal class LiveWork(
     val answering: Boolean,
     val timing: LiveTiming,
     /** Speed and tokens, or a running tool's time: shown only when the block is open. */
-    val telemetry: String?
+    val telemetry: String?,
+    /** An approval or a question waits for the user: the header shows that line as it is. */
+    val waitingForUser: Boolean = false
 )
 
 /**
@@ -188,14 +193,43 @@ internal fun TurnWorkBlock(
     }
 }
 
-/** The changing word or the tool's line while the turn works. */
+/**
+ * The header while the turn works: a word that fits what happens (changing every few seconds) and a number —
+ * seconds while the prompt or a tool result is read or a tool runs, tokens per second once it decodes.
+ * "Reading the chat… · 12 s", "Pondering… · 9.8 t/s", "Researching… · 4 s · Searching the web for "x"".
+ */
 @Composable
-private fun liveHeaderText(live: LiveWork): String = when {
-    live.status == null && live.reasoning.isNotBlank() -> rememberStatusWord(StatusWords.THINKING)
-    live.status == null -> rememberStatusWord(StatusWords.READING)
-    live.status == StatusWords.READING_RESULT -> rememberStatusWord(StatusWords.RESULT)
-    else -> live.status ?: ""
+private fun liveHeaderText(live: LiveWork): String {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+    val timing = live.timing
+    val clock = headerClock(if (timing.phaseStartedAt > 0L) maxOf(0L, now - timing.phaseStartedAt) else 0L)
+    val tps = timing.decodeTokensPerSecond.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.1f t/s", it) }
+    val status = live.status
+    return when {
+        live.waitingForUser && status != null -> status
+        timing.phase == GenerationPhase.TOOL -> {
+            val web = timing.toolNames.isNotEmpty() && timing.toolNames.all { it in StatusWords.WEB_TOOLS }
+            val word = rememberStatusWord(if (web) StatusWords.WEB else StatusWords.TOOL)
+            listOfNotNull(word, clock, status?.trimEnd('…')?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        }
+        status == StatusWords.READING_RESULT -> rememberStatusWord(StatusWords.RESULT) + " · " + clock
+        status == null && timing.phase == GenerationPhase.THINKING -> rememberStatusWord(StatusWords.THINKING) + " · " + (tps ?: clock)
+        status == null && live.reasoning.isNotBlank() -> rememberStatusWord(StatusWords.THINKING) + " · " + (tps ?: clock)
+        status == null -> rememberStatusWord(StatusWords.READING) + " · " + clock
+        // Writing a tool call: it decodes. Compacting, waking a server …: the line says it, plus the time.
+        timing.phase == GenerationPhase.ANSWERING && tps != null -> "$status · $tps"
+        status?.contains(Regex("\\d+ s$")) == true -> status
+        else -> "$status · $clock"
+    }
 }
+
+/** Whole seconds below a minute ("12 s"), then "1m 05s". */
+private fun headerClock(ms: Long): String = if (ms < 60_000L) "${ms / 1000} s" else formatDuration(ms)
 
 @Composable
 private fun ThoughtStep(text: String, ms: Long?, streaming: Boolean) {
