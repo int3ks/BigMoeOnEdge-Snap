@@ -92,7 +92,8 @@ class RunShellTool(
         .put("required", org.json.JSONArray(listOf("command")))
 
     override fun describe(arguments: JSONObject): String =
-        "Termux: " + arguments.optString("command").lineSequence().firstOrNull().orEmpty().take(60)
+        "Termux: " + arguments.optString("command").ifBlank { arguments.optString("cmd") }.ifBlank { arguments.optString("script") }
+            .lineSequence().firstOrNull().orEmpty().take(60)
 
     override fun timeoutMs(arguments: JSONObject): Long = waitSeconds(arguments) * 1000L + GRACE_MS
 
@@ -184,8 +185,13 @@ class RunShellTool(
     override suspend fun execute(arguments: JSONObject): String = execute(arguments, ToolContext.NONE)
 
     override suspend fun execute(arguments: JSONObject, ctx: ToolContext): String {
-        val command = arguments.optString("command").trim()
-        if (command.isEmpty()) throw ToolInputException("command is empty")
+        val command = arguments.optString("command").ifBlank { arguments.optString("cmd") }
+            .ifBlank { arguments.optString("script") }.trim()
+        // Say what arrived and how it should look: a bare "command is empty" cost several retries.
+        if (command.isEmpty()) throw ToolInputException(
+            "command is empty. Received arguments: ${arguments.toString().take(300)}. " +
+                "Write: <tool_call>{\"name\": \"run_shell\", \"arguments\": {\"command\": \"echo hi\"}}</tool_call>"
+        )
         val root = sharedWorkspaceRoot() ?: throw ToolInputException(
             "the workspace is in the app's private storage, which Termux cannot reach. Tell the user to turn on " +
                 "Settings → Diagnostics & workspace → \"Shared workspace folder\"."

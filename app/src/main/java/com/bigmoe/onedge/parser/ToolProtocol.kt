@@ -93,16 +93,27 @@ object ToolProtocol {
             obj.has("args") -> obj.opt("args")
             else -> null
         }
-        val args: JSONObject = when (rawArgs) {
-            null, JSONObject.NULL -> JSONObject()
+        var args: JSONObject = when (rawArgs) {
+            // No arguments object: models also write them next to the name ({"name": "run_shell", "command": "ls"}).
+            null -> JSONObject().also { top -> obj.keys().forEach { k -> if (k !in CALL_KEYS) top.put(k, obj.get(k)) } }
+            JSONObject.NULL -> JSONObject()
             is JSONObject -> rawArgs
             is String -> if (rawArgs.isBlank()) JSONObject()
             else parseLenient(extractJsonObject(rawArgs) ?: rawArgs)
                 ?: return ToolCallParseResult.Malformed("\"arguments\" is not a JSON object")
             else -> return ToolCallParseResult.Malformed("\"arguments\" is not a JSON object")
         }
+        // Nested one level too deep: {"arguments": {"arguments": {...}}}.
+        while (args.length() == 1) {
+            val only = args.keys().next()
+            val inner = args.opt(only)
+            if (only in ARG_KEYS && inner is JSONObject) args = inner else break
+        }
         return ToolCallParseResult.Ok(ToolCall(name, args.toString()))
     }
+
+    private val CALL_KEYS = setOf("name", "tool", "type", "id")
+    private val ARG_KEYS = setOf("arguments", "parameters", "args", "input")
 
     private const val FUNCTION_OPEN = "<function="
     private val XML_PARAM = Regex("<parameter=([^>\\s]+)\\s*>(.*?)(?:</parameter>|(?=<parameter=)|(?=</function>)|$)", RegexOption.DOT_MATCHES_ALL)

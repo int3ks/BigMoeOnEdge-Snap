@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Fewer wasted tool rounds.** Tool calls with their arguments next to the name (`{"name": "run_shell", "command": "ls"}`) or nested once too deep (`"arguments": {"arguments": {...}}`) are understood (`ToolProtocol.parseCall`); run_shell also takes `cmd` / `script`, and an empty command answers with the arguments received and the right form, so the model fixes it in one try instead of several. Work block: a result without its call is labelled "Termux" (no doubled "Error · Error"), the opened result has no repeated title.
+
 - **One line between answers instead of two.** An answer with text and tool calls no longer shows its calls as chips: they open the work block under it, together with their results, the following tool rounds and the next answer's reasoning (`ChatDisplayItem.Work.carrier`). The folded line names the tools: "Termux (5 steps) · Thought for 4 s".
 
 - **Work block header says more while it works.** The folded line now carries a number and a word that fits the phase: reading the prompt or a tool result → seconds ("Reading the chat… · 12 s"), thinking → tokens per second once decoding ("Pondering… · 9.8 t/s"), a web tool (web_search, image_search, read/extract_webpage) → research words, any other tool → work words, both with the time and the tool's line. New word lists `StatusWords.WEB` / `TOOL`, more synonyms in the others (German seed too); approval / question lines stay as they are.

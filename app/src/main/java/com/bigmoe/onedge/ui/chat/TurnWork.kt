@@ -84,7 +84,7 @@ internal fun workSteps(carrier: ChatMessageUiModel?, actions: List<ChatMessageUi
                 val i = waiting.removeFirstOrNull()
                 val call = i?.let { out[it] as? WorkStep.Call }
                 if (i != null && call != null) out[i] = call.copy(result = m)
-                else out.add(WorkStep.Call(toolResultTitle(m.text), m))
+                else out.add(WorkStep.Call(toolLabelOf(m.text), m))
             }
             else -> Unit
         }
@@ -105,6 +105,16 @@ internal fun workSummary(steps: List<WorkStep>): String {
     if (thoughtMs > 0L) parts.add(t("Thought for {0}", formatDuration(thoughtMs)))
     else if (steps.any { it is WorkStep.Thought }) parts.add(t("Thought"))
     return parts.joinToString(" · ")
+}
+
+/** A result without its call (older chats): "Termux" or the tool's name; the outcome follows as the suffix. */
+private fun toolLabelOf(body: String): String {
+    val name = Regex("^\\[([A-Za-z0-9_.-]+)\\]").find(body.trimStart())?.groupValues?.get(1)
+    return when (name) {
+        null -> t("Tool result")
+        "run_shell" -> "Termux"
+        else -> name
+    }
 }
 
 /** "Termux" for run_shell, else the tool's name from the result, else the label up to its colon. */
@@ -295,10 +305,7 @@ private fun CallStep(label: String, result: ChatMessageUiModel?, running: Boolea
         ) {
             Column(Modifier.padding(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        toolResultTitle(result.text), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f)
-                    )
+                    Spacer(Modifier.weight(1f))
                     Tip("Copy the whole result") {
                         Icon(
                             Icons.Default.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.secondary,
