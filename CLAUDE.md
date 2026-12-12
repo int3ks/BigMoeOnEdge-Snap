@@ -1,21 +1,16 @@
 # CLAUDE.md — BigMoeOnEdge² (BigMoeOnEdge-Snap)
 
-Read this first. It is the working memory of the project for a new Claude session (chat or Claude Code).
-Last updated: 2026-11-11 (release v0.6.70).
+Working memory of the project for a new Claude session (chat or Claude Code). Keep it under ~60 lines; details go to `docs/`.
 
-## Owner and how to work with him
+## Working with Tom
 
-* Owner: Tom (Inteks, GitHub `int3ks`). **Talk German**, peer level, direct, no basic explanations or repetitions.
-* Reliable information matters more than speed or tokens: verify before stating something as fact, ask instead of
-  guessing. Brainstorm/propose first; he says when to build. When he says "mach"/"bau"/"release", do it.
-* He tests on the device and reports back; he wants a release (APK) to test. Releases only on request
-  ("mach ein Release"), but bundle changes — every CI run and release costs usage.
-* Code, comments, commit messages, CHANGELOG, docs: **English**. Commit message trailer as the harness requires.
-* **Save tokens** (weekly limit): skip unimportant steps, run tests only after bigger changes, read targeted excerpts, bundle changes into one push.
-* Device: **Honor MagicPad 3 Pro** (Snapdragon 8 Elite Gen 5, 16 GB RAM, Hexagon NPU), Android, mouse + keyboard.
-  Models he uses: Qwen3.6-35B-A3B (Q4), Gemma 4 (26B, 12B, E4B), Mellum, LFM2-24B-A2B, Qwen3.5/3.6 with MTP.
-* Old docs of the BigMoeOnEdge+ base and the 0.5.x era are in `docs/archive/` (outdated; read only for history).
-  CHANGELOG.md "Snap fork" section is the authoritative history of this fork, newest first.
+* Talk **German**, peer level, direct. Brainstorm first; he says when to build ("mach"/"bau"/"release" = do it).
+  Verify before stating facts. Save tokens: targeted reads, tests only after bigger changes, one bundled push,
+  don't wait for CI (give the link). Releases only on request.
+* Code, comments, commits, CHANGELOG, docs: **English**.
+* Device: Honor MagicPad 3 Pro (Snapdragon 8 Elite Gen 5, 16 GB, Hexagon NPU), mouse + keyboard.
+* History: CHANGELOG.md "Snap fork" (authoritative, newest first); `docs/archive/` is outdated.
+  Tom's standing product decisions: `docs/DECISIONS.md`.
 
 ## What the project is
 
@@ -45,14 +40,12 @@ from flash. Fork of BigMoeOnEdge+ (hamodexd217/BigMoeOnEdge-plus 0.6.0), engine 
   Kotlin unit tests (`unit-tests.yml`) never run on push: dispatch them only after a substantial change
   (engine bridge, AutoCores/EngineController logic, parsers, DB): `gh api -X POST .../actions/workflows/unit-tests.yml/dispatches -f ref=main`.
 * If the apk job fails with an SDK `InstallFailedException`, it is a runner flake: `gh api -X POST .../runs/<id>/rerun-failed-jobs`.
-* Upstream repos are read via anonymous git clone (into the scratchpad, not the home dir — the stop hook complains
-  about uncommitted clones).
+* Upstream repos: anonymous shallow clone into the scratchpad (not the home dir — the stop hook complains).
 
-## Features and open ideas (read on demand)
+## Docs (read on demand)
 
-* Feature overview with file names: `docs/FEATURES.md` (agent/Termux, grammar tool calls, guess ahead, per-model options,
-  engine ports, replay, load progress, auto settings, settings export). Read it before touching one of those areas.
-* Open ideas, upstream-watch state, unit-test state: `docs/OPEN_IDEAS.md`.
+* `docs/FEATURES.md` (feature map with file names — read before touching a feature), `docs/OPEN_IDEAS.md` (open ideas,
+  upstream-watch and unit-test state), `docs/DECISIONS.md` (Tom's product rules).
 
 ## UI texts
 
@@ -64,9 +57,7 @@ from flash. Fork of BigMoeOnEdge+ (hamodexd217/BigMoeOnEdge-plus 0.6.0), engine 
 * The Help tool searches `assets/help/help.json`: after changing docs/, the CHANGELOG or UI texts run
   `python3 scripts/build-help-index.py` (after extract-strings) and commit the result.
 
-## Upstream policy (since 2026-11-09, after v0.6.59)
+## Upstream policy (since v0.6.59)
 
-* The UI is considered good as it is and is developed here. **No more UI/app features from BigMoeOnEdge+.**
-* Upstream merges only for the engine (Helldez/BigMoeOnEdge) or llama.cpp, and only when something makes it faster
-  (or fixes a real bug). Report findings, Tom decides.
-
+* No more UI/app features from BigMoeOnEdge+. Merge only engine (Helldez) or llama.cpp changes that make it faster
+  or fix a real bug — report findings, Tom decides.
