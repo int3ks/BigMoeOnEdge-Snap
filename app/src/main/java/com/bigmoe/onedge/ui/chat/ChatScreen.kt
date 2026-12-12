@@ -438,7 +438,8 @@ fun ChatScreen(
                                     additionalSources = turnTools,
                                     // The reasoning is in the turn's work block above the answer.
                                     reasoning = null,
-                                    toolCalls = message.toolCalls,
+                                    // Its tool calls are listed in the work block right under it.
+                                    toolCalls = emptyList(),
                                     artifacts = message.artifacts,
                                     onOpenArtifact = viewModel::openArtifact,
                                     stats = formatStats(
@@ -514,7 +515,7 @@ fun ChatScreen(
                                     // The trailing block of the running turn shows what it does right now.
                                     val live = if (showLiveBubble && item.tail == null && item === displayItems.lastOrNull()) liveWork else null
                                     TurnWorkBlock(
-                                        steps = remember(item) { workSteps(item.actions, item.tail) },
+                                        steps = remember(item) { workSteps(item.carrier, item.actions, item.tail) },
                                         live = live,
                                         expanded = workExpanded[item.turnId] == true,
                                         onToggle = { workExpanded[item.turnId] = workExpanded[item.turnId] != true }
@@ -1072,9 +1073,17 @@ sealed interface ChatDisplayItem {
     val key: String
     data class Single(val message: ChatMessageUiModel) : ChatDisplayItem { override val key get() = message.id }
 
-    /** [actions]: tool rounds and results; [tail]: the answer after them whose reasoning the block shows. */
-    data class Work(val turnId: String, val actions: List<ChatMessageUiModel>, val tail: ChatMessageUiModel?) : ChatDisplayItem {
-        override val key get() = "work_" + (actions.firstOrNull() ?: tail)?.id
+    /**
+     * [carrier]: a message with text whose tool calls the block lists (its text stays a bubble above);
+     * [actions]: tool rounds and results; [tail]: the answer after them whose reasoning the block shows.
+     */
+    data class Work(
+        val turnId: String,
+        val carrier: ChatMessageUiModel?,
+        val actions: List<ChatMessageUiModel>,
+        val tail: ChatMessageUiModel?
+    ) : ChatDisplayItem {
+        override val key get() = "work_" + (carrier ?: actions.firstOrNull() ?: tail)?.id
     }
 }
 
@@ -1088,18 +1097,22 @@ private fun isAction(m: ChatMessageUiModel): Boolean = when (m.role) {
 internal fun groupActions(messages: List<ChatMessageUiModel>): List<ChatDisplayItem> {
     val out = ArrayList<ChatDisplayItem>()
     var run = ArrayList<ChatMessageUiModel>()
+    // An answer with text and tool calls: its calls, their results and the next answer's reasoning form one block.
+    var carrier: ChatMessageUiModel? = null
     var turnId = ""
     for (m in messages) {
         if (isAction(m)) { run.add(m); continue }
         val thinks = m.role == MessageRole.ASSISTANT && !m.reasoning.isNullOrBlank()
-        if (run.isNotEmpty() || thinks) {
-            out.add(ChatDisplayItem.Work(turnId, run, m.takeIf { thinks }))
+        if (run.isNotEmpty() || carrier != null || thinks) {
+            out.add(ChatDisplayItem.Work(turnId, carrier, run, m.takeIf { thinks }))
             run = ArrayList()
+            carrier = null
         }
         if (m.role == MessageRole.USER) turnId = m.id
         out.add(ChatDisplayItem.Single(m))
+        if (m.role == MessageRole.ASSISTANT && m.toolCalls.isNotEmpty()) carrier = m
     }
-    if (run.isNotEmpty()) out.add(ChatDisplayItem.Work(turnId, run, null))
+    if (run.isNotEmpty() || carrier != null) out.add(ChatDisplayItem.Work(turnId, carrier, run, null))
     return out
 }
 

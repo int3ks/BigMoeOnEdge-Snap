@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **One line between answers instead of two.** An answer with text and tool calls no longer shows its calls as chips: they open the work block under it, together with their results, the following tool rounds and the next answer's reasoning (`ChatDisplayItem.Work.carrier`). The folded line names the tools: "Termux (5 steps) · Thought for 4 s".
+
 - **Work block header says more while it works.** The folded line now carries a number and a word that fits the phase: reading the prompt or a tool result → seconds ("Reading the chat… · 12 s"), thinking → tokens per second once decoding ("Pondering… · 9.8 t/s"), a web tool (web_search, image_search, read/extract_webpage) → research words, any other tool → work words, both with the time and the tool's line. New word lists `StatusWords.WEB` / `TOOL`, more synonyms in the others (German seed too); approval / question lines stay as they are.
 
 - **Turn work block (as in Claude).** A turn's reasoning, tool calls and results are one foldable block above the answer (`ui/chat/TurnWork.kt`, `ChatDisplayItem.Work`): folded, a single line — the only moving cue (WorkingDots + status word / the running tool's line) while the turn works, "Thought for 12 s · 3 steps" afterwards. Opened, one line per step (thought, tool call with its outcome and time) plus the live timing/telemetry; each step opens on its own (reasoning text, the tool result with Copy). Folding hides everything again. The live status row keeps only approval / Cancel and a command's output; the separate thinking block, status row cue and timing line under the live answer are gone. Open/closed is kept per turn, also when the live block is saved. Reasoning arriving now clears a waiting status line.

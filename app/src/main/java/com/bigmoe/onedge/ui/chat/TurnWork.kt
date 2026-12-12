@@ -67,9 +67,11 @@ internal sealed interface WorkStep {
  * The steps of a run of agent actions ([actions]: tool-call rounds and their results) plus the reasoning of the
  * answer that follows them ([tail]). Each result is paired with the oldest call still waiting for one.
  */
-internal fun workSteps(actions: List<ChatMessageUiModel>, tail: ChatMessageUiModel?): List<WorkStep> {
+internal fun workSteps(carrier: ChatMessageUiModel?, actions: List<ChatMessageUiModel>, tail: ChatMessageUiModel?): List<WorkStep> {
     val out = ArrayList<WorkStep>()
     val waiting = ArrayDeque<Int>()
+    // The carrier's reasoning is in the block above its text; only its calls belong here.
+    carrier?.toolCalls?.forEach { label -> waiting.addLast(out.size); out.add(WorkStep.Call(label, null)) }
     for (m in actions + listOfNotNull(tail)) {
         when (m.role) {
             MessageRole.ASSISTANT -> {
@@ -90,15 +92,29 @@ internal fun workSteps(actions: List<ChatMessageUiModel>, tail: ChatMessageUiMod
     return out
 }
 
-/** "Thought for 12 s · 3 steps"; empty when there is nothing to sum up. */
+/** "Termux, web_search (3 steps) · Thought for 12 s"; empty when there is nothing to sum up. */
 internal fun workSummary(steps: List<WorkStep>): String {
     val thoughtMs = steps.sumOf { (it as? WorkStep.Thought)?.ms ?: 0L }
-    val calls = steps.count { it is WorkStep.Call }
+    val calls = steps.filterIsInstance<WorkStep.Call>()
     val parts = ArrayList<String>()
+    if (calls.isNotEmpty()) {
+        val tools = calls.map { toolShortName(it) }.distinct()
+        val names = tools.take(3).joinToString(", ") + if (tools.size > 3) ", …" else ""
+        parts.add(if (calls.size == 1) names else "$names (" + t("{0} steps", calls.size) + ")")
+    }
     if (thoughtMs > 0L) parts.add(t("Thought for {0}", formatDuration(thoughtMs)))
     else if (steps.any { it is WorkStep.Thought }) parts.add(t("Thought"))
-    if (calls == 1) parts.add(t("1 step")) else if (calls > 1) parts.add(t("{0} steps", calls))
     return parts.joinToString(" · ")
+}
+
+/** "Termux" for run_shell, else the tool's name from the result, else the label up to its colon. */
+private fun toolShortName(call: WorkStep.Call): String {
+    val name = call.result?.text?.let { Regex("^\\[([A-Za-z0-9_.-]+)\\]").find(it.trimStart())?.groupValues?.get(1) }
+    return when {
+        name == "run_shell" -> "Termux"
+        name != null -> name
+        else -> call.label.substringBefore(':').trim().take(24).ifBlank { t("Tool") }
+    }
 }
 
 /** What the turn is doing right now; the work block of a finished turn gets none. */
