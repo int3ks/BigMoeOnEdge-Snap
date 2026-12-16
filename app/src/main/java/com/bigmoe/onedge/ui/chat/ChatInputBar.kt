@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.attachments.PendingAttachment
 import androidx.compose.ui.input.key.Key
@@ -164,8 +165,12 @@ fun ChatInputBar(
             com.bigmoe.onedge.speech.SpeechOutput.stop()
         }
     }
+    // Sending folds the on-screen keyboard away so more of the answer is visible. Focus stays in the input:
+    // a tap on it brings the keyboard back, and a hardware keyboard keeps typing without a tap.
+    val keyboard = LocalSoftwareKeyboardController.current
     val send = {
         dictation.cancel()
+        keyboard?.hide()
         onSendClicked()
     }
     dictation.issue?.let { issue ->

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Sending folds the keyboard away.** Send (button or Enter) hides the on-screen keyboard so more of the answer is visible (`ChatInputBar.send`, `LocalSoftwareKeyboardController.hide()`). Focus stays in the input: tapping it brings the keyboard back, a hardware keyboard keeps typing.
+
 - **Quieter answer footer.** Under an answer only the action row is shown (Copy, Read aloud, ⋮, the one-line stats chip). A tap on the stats chip opens the full stats line together with the turn's answer pager (‹ 2/3 ›) and model / run details, and closes them again; open/closed is kept per turn, so paging through Regenerate's answers keeps it open (`ChatScreen.detailsExpanded`, hoisted into `ChatMessageBubble`). Without a stats line the pager stays visible. The links button (web sources) moved into the answer card, at its bottom.
 
 - **Palette "Claude New".** Dark preset after the Claude app's December 2026 redesign (colours measured from a screenshot): graphite window 191919, pills 2A2A2A, text EFEFEF, muted 9C9C9C, navy user bubble 1B2D41, near-white main buttons, Claude orange as accent. Listed under "Recommended".
