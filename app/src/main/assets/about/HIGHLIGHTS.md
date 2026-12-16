@@ -1,4 +1,5 @@
 December 2026
+• Chat: finished tool calls under an answer (e.g. read_webpage) hide behind its stats; tap the stats to see them.
 • Chat: sending closes the on-screen keyboard so you can read more; tap the input to open it again.
 • Chat: the answer footer shows only one line; tap the stats to see all stats, the answer pager and run details. The links button sits inside the answer.
 • New colour scheme "Claude New" (dark, like the redesigned Claude app).

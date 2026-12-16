@@ -513,7 +513,16 @@ fun ChatScreen(
                                 is ChatDisplayItem.Work -> {
                                     // The trailing block of the running turn shows what it does right now.
                                     val live = if (showLiveBubble && item.tail == null && item === displayItems.lastOrNull()) liveWork else null
-                                    TurnWorkBlock(
+                                    // Finished block under an answer with text (its tool calls, e.g. read_webpage): kept
+                                    // behind that answer's stats chip like its run details, so the chat stays tidy.
+                                    val c = item.carrier
+                                    val folded = live == null && c != null &&
+                                        detailsExpanded[c.variant?.userMessageId ?: c.id] != true &&
+                                        formatStats(
+                                            c.tokensPerSecond, c.prefillMs, c.generatedTokens, c.cacheHitPct,
+                                            c.generationElapsedMs, c.contextUsed, c.contextTotal, c.prefillTokens, c.thinkingMs
+                                        ) != null
+                                    if (!folded) TurnWorkBlock(
                                         steps = remember(item) { workSteps(item.carrier, item.actions, item.tail) },
                                         live = live,
                                         expanded = workExpanded[item.turnId] == true,

@@ -2,6 +2,8 @@
 
 ## Snap fork
 
+- **Tool calls under an answer fold into its stats.** When the turn is done, the work block under an answer with text (its tool calls and results, e.g. `read_webpage`) is shown only while that answer's stats chip is open, like the run details (`ChatScreen`, `ChatDisplayItem.Work.carrier` + `detailsExpanded`). While the turn runs, or without a stats line, it stays visible.
+
 - **Sending folds the keyboard away.** Send (button or Enter) hides the on-screen keyboard so more of the answer is visible (`ChatInputBar.send`, `LocalSoftwareKeyboardController.hide()`). Focus stays in the input: tapping it brings the keyboard back, a hardware keyboard keeps typing.
 
 - **Quieter answer footer.** Under an answer only the action row is shown (Copy, Read aloud, ⋮, the one-line stats chip). A tap on the stats chip opens the full stats line together with the turn's answer pager (‹ 2/3 ›) and model / run details, and closes them again; open/closed is kept per turn, so paging through Regenerate's answers keeps it open (`ChatScreen.detailsExpanded`, hoisted into `ChatMessageBubble`). Without a stats line the pager stays visible. The links button (web sources) moved into the answer card, at its bottom.
