@@ -102,7 +102,13 @@ fun ChatMessageBubble(
     /** Message menu: answer this turn again, without editing it first. Null hides the entry. */
     onRegenerate: (() -> Unit)? = null,
     /** URLs returned by web-search/tool messages for the same user turn. */
-    additionalSources: List<String> = emptyList()
+    additionalSources: List<String> = emptyList(),
+    /**
+     * Footer details (full stats line, and in ChatScreen the turn's answer pager and run details) open. Hoisted so
+     * the stats chip also opens the [TurnVariantBar] rendered under the bubble; null keeps the state local.
+     */
+    detailsExpanded: Boolean? = null,
+    onToggleDetails: (() -> Unit)? = null
 ) {
     val menu = rememberContextMenuState()
     var sourcesOpen by remember { mutableStateOf(false) }
@@ -155,6 +161,38 @@ fun ChatMessageBubble(
             ActionIcon(Icons.Default.MoreVert, "Message menu", MaterialTheme.colorScheme.secondary) { buttonMenuOpen = true }
             DropdownMenu(expanded = buttonMenuOpen, onDismissRequest = { buttonMenuOpen = false }) {
                 menuItems { buttonMenuOpen = false }
+            }
+        }
+    }
+    // The answer's links (web sources): a small button embedded at the bottom of the answer card.
+    val sourcesButton: @Composable () -> Unit = {
+        Box {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(30.dp).clickable { sourcesOpen = true }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(Icons.Default.Link, contentDescription = "Sources", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(sources.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            DropdownMenu(expanded = sourcesOpen, onDismissRequest = { sourcesOpen = false }) {
+                sources.forEach { (url, label) ->
+                    DropdownMenuItem(
+                        text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
+                        onClick = {
+                            sourcesOpen = false
+                            if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                                runCatching { uriHandler.openUri(url) }
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -243,6 +281,10 @@ fun ChatMessageBubble(
                             }
                             .pointerInput(Unit) { trackSelectionGestures { selectedByGesture = it } }
                     ) { body() }
+                    if (!isUser && sources.isNotEmpty() && !isStreaming) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        sourcesButton()
+                    }
                     // No separate block cursor: it appeared on its own line beneath short streamed replies.
                     // Live text updates already indicate progress without adding a stray rectangle.
                 }
@@ -295,9 +337,11 @@ fun ChatMessageBubble(
         }
 
         val canSpeak = !isUser && !isStreaming && text.isNotBlank()
-        if (!isUser && (stats != null || canSpeak || (hasMenu && !isStreaming) || (sources.isNotEmpty() && !isStreaming))) {
+        if (!isUser && (stats != null || canSpeak || (hasMenu && !isStreaming))) {
             Spacer(modifier = Modifier.height(4.dp))
-            var statsExpanded by remember { mutableStateOf(false) }
+            var localExpanded by remember { mutableStateOf(false) }
+            val statsExpanded = detailsExpanded ?: localExpanded
+            val toggle: () -> Unit = onToggleDetails ?: { localExpanded = !localExpanded }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -309,44 +353,12 @@ fun ChatMessageBubble(
                 if (canSpeak) ReadAloudChip(text)
                 if (hasMenu && !isStreaming) menuButton()
                 if (stats != null && !statsExpanded) {
-                    StatsChip(stats, expanded = false, onToggle = { statsExpanded = true }, modifier = Modifier.weight(1f, fill = false))
+                    StatsChip(stats, expanded = false, onToggle = toggle, modifier = Modifier.weight(1f, fill = false))
                 }
             }
             if (stats != null && statsExpanded) {
                 Spacer(modifier = Modifier.height(4.dp))
-                StatsChip(stats, expanded = true, onToggle = { statsExpanded = false })
-            }
-            if (sources.isNotEmpty() && !isStreaming) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Box {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.size(30.dp).clickable { sourcesOpen = true }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                Icon(Icons.Default.Link, contentDescription = "Sources", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text(sources.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                    DropdownMenu(expanded = sourcesOpen, onDismissRequest = { sourcesOpen = false }) {
-                        sources.forEach { (url, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
-                                onClick = {
-                                    sourcesOpen = false
-                                    if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
-                                        runCatching { uriHandler.openUri(url) }
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
+                StatsChip(stats, expanded = true, onToggle = toggle)
             }
         }
     }

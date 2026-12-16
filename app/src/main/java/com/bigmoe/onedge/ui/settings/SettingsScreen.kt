@@ -261,7 +261,7 @@ private fun SettingsContent(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            val recommendedIds = listOf("paper", "pearl", "mint", "graphite", "ocean")
+            val recommendedIds = listOf("paper", "pearl", "mint", "graphite", "ocean", "claude_new")
             val recommended = recommendedIds.mapNotNull { PalettePresets.byId(it) }
             val otherPresets = PalettePresets.all.filterNot { p -> recommendedIds.contains(p.id) }
             Text("Recommended", style = MaterialTheme.typography.labelMedium)

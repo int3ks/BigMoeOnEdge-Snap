@@ -1,4 +1,6 @@
 December 2026
+• Chat: the answer footer shows only one line; tap the stats to see all stats, the answer pager and run details. The links button sits inside the answer.
+• New colour scheme "Claude New" (dark, like the redesigned Claude app).
 • Chat: the folded work line shows seconds while reading and t/s while thinking, with words that fit the step (reading, pondering, researching, working).
 • Chat: a turn's work (thinking, tool calls, results) is one foldable block like in Claude — one moving cue while it works, a summary afterwards; opened it lists the steps, each step opens on its own.
 • Status texts (tool calls, timings, "Thought for …") follow the app language.

@@ -108,6 +108,10 @@ object PalettePresets {
         p("pearl", "Pearl", false, "3D5A80", "607D8B", "FAFAF8", "F0F1EE", "292B2F", "B27B52", "DCE6EF", "ECEDE9", "DFE1DC"),
         p("chatgpt_dark", "ChatGPT Dark", true, "A3C9B9", "9AA6A0", "212121", "2B2B2B", "ECECEC", "A3C9B9", "303030", "262626", "181818"),
         p("claude_warm_dark", "Claude Warm", true, "D97757", "B6A69A", "1D1B19", "292623", "F0EAE3", "E5A083", "45332A", "272421", "171411"),
+        // Claude app redesign (Dec 2026), measured from a screenshot: graphite 191919 window, 2A2A2A pills, 1F1F1F
+        // input bar, EFEFEF text, 9C9C9C muted text, navy 1B2D41 user bubble, near-white main buttons; Claude orange
+        // stays as the accent.
+        p("claude_new", "Claude New", true, "E8E8E8", "9C9C9C", "191919", "2A2A2A", "EFEFEF", "D97757", "1B2D41", "1F1F1F", "111111"),
         p("gemini_dark", "Gemini Night", true, "A8C7FA", "B7C3D0", "131314", "1E1F20", "E3E3E3", "A8C7FA", "303134", "202124", "111111"),
         p("emerald_dark", "Emerald Dark", true, "70DBAF", "B3CCBF", "101412", "1A1F1C", "E1E3DF", "A5CCE0", "1F6F55", "26302B", "0C0F0D"),
         p("amoled", "AMOLED Black", true, "70DBAF", "B3CCBF", "000000", "0A0A0A", "E6E6E6", "A5CCE0", "00513A", "141414", "0D0D0D"),
@@ -134,7 +138,7 @@ object PalettePresets {
 
     /** A small, hand-picked set shown in the palette picker. All legacy presets remain in [all] so saved themes keep working. */
     val featured: List<PaletteSpec> = listOf(
-        "paper", "pearl", "mint", "graphite", "ocean", "synthwave"
+        "paper", "pearl", "mint", "graphite", "ocean", "synthwave", "claude_new"
     ).mapNotNull { id -> all.firstOrNull { it.id == id } }
 
     fun byId(id: String): PaletteSpec? = all.firstOrNull { it.id == id }

@@ -2,6 +2,10 @@
 
 ## Snap fork
 
+- **Quieter answer footer.** Under an answer only the action row is shown (Copy, Read aloud, ⋮, the one-line stats chip). A tap on the stats chip opens the full stats line together with the turn's answer pager (‹ 2/3 ›) and model / run details, and closes them again; open/closed is kept per turn, so paging through Regenerate's answers keeps it open (`ChatScreen.detailsExpanded`, hoisted into `ChatMessageBubble`). Without a stats line the pager stays visible. The links button (web sources) moved into the answer card, at its bottom.
+
+- **Palette "Claude New".** Dark preset after the Claude app's December 2026 redesign (colours measured from a screenshot): graphite window 191919, pills 2A2A2A, text EFEFEF, muted 9C9C9C, navy user bubble 1B2D41, near-white main buttons, Claude orange as accent. Listed under "Recommended".
+
 - **Fewer wasted tool rounds.** Tool calls with their arguments next to the name (`{"name": "run_shell", "command": "ls"}`) or nested once too deep (`"arguments": {"arguments": {...}}`) are understood (`ToolProtocol.parseCall`); run_shell also takes `cmd` / `script`, and an empty command answers with the arguments received and the right form, so the model fixes it in one try instead of several. Work block: a result without its call is labelled "Termux" (no doubled "Error · Error"), the opened result has no repeated title.
 
 - **One line between answers instead of two.** An answer with text and tool calls no longer shows its calls as chips: they open the work block under it, together with their results, the following tool rounds and the next answer's reasoning (`ChatDisplayItem.Work.carrier`). The folded line names the tools: "Termux (5 steps) · Thought for 4 s".

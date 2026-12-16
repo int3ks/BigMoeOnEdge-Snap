@@ -211,6 +211,8 @@ fun ChatScreen(
     val displayItems = remember(uiState.messages) { groupActions(uiState.messages) }
     // Open/closed work blocks, per turn (the user message's id): the live block keeps its state once it is saved.
     val workExpanded = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    // Answer footer details (full stats, answer pager, run details), per turn: collapsed by default.
+    val detailsExpanded = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val liveTurnId = remember(uiState.messages) { uiState.messages.lastOrNull { it.role == MessageRole.USER }?.id.orEmpty() }
     val liveWork = if (showLiveBubble) LiveWork(
         status = uiState.liveStatus,
@@ -432,6 +434,14 @@ fun ChatScreen(
                                 val turnTools = if (message.role == MessageRole.ASSISTANT) {
                                     sourcesByAssistantId[message.id].orEmpty()
                                 } else emptyList()
+                                val statsLine = formatStats(
+                                    message.tokensPerSecond, message.prefillMs, message.generatedTokens,
+                                    message.cacheHitPct, message.generationElapsedMs, message.contextUsed,
+                                    message.contextTotal, message.prefillTokens, message.thinkingMs
+                                )
+                                // Keyed by turn, so paging through Regenerate's answers keeps the footer open.
+                                val detailsKey = message.variant?.userMessageId ?: message.id
+                                val detailsOpen = detailsExpanded[detailsKey] == true
                                 ChatMessageBubble(
                                     text = message.text,
                                     isUser = message.role == MessageRole.USER,
@@ -442,17 +452,9 @@ fun ChatScreen(
                                     toolCalls = emptyList(),
                                     artifacts = message.artifacts,
                                     onOpenArtifact = viewModel::openArtifact,
-                                    stats = formatStats(
-                                        message.tokensPerSecond,
-                                        message.prefillMs,
-                                        message.generatedTokens,
-                                        message.cacheHitPct,
-                                        message.generationElapsedMs,
-                                        message.contextUsed,
-                                        message.contextTotal,
-                                        message.prefillTokens,
-                                        message.thinkingMs
-                                    ),
+                                    stats = statsLine,
+                                    detailsExpanded = detailsOpen,
+                                    onToggleDetails = { detailsExpanded[detailsKey] = !detailsOpen },
                                     thinkingMs = message.thinkingMs,
                                     note = message.note,
                                     onOpenCodeArtifact = viewModel::saveCodeAsArtifact,
@@ -492,17 +494,14 @@ fun ChatScreen(
                                         onApply = { viewModel.applySuggestedSettings(it) }
                                     )
                                 }
-                                // Last answer of a turn: page through Regenerate's answers, model and run details.
-                                message.variant?.let { v ->
+                                // Last answer of a turn: page through Regenerate's answers, model and run details. Hidden
+                                // behind the stats chip (tap opens it); without a stats line it stays visible.
+                                message.variant?.takeIf { statsLine == null || detailsOpen }?.let { v ->
                                     TurnVariantBar(
                                         info = v,
                                         runInfo = message.runInfo,
                                         timestamp = message.timestamp,
-                                        statsLine = formatStats(
-                                            message.tokensPerSecond, message.prefillMs, message.generatedTokens,
-                                            message.cacheHitPct, message.generationElapsedMs, message.contextUsed,
-                                            message.contextTotal, message.prefillTokens, message.thinkingMs
-                                        ),
+                                        statsLine = statsLine,
                                         enabled = true,
                                         onShow = { slot -> viewModel.showVariant(v, slot) }
                                     )
