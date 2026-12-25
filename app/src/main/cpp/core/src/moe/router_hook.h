@@ -112,6 +112,13 @@ public:
         return n > 0;
     }
 
+    // The layers of the capture graph in the order it finishes them, by the graph's own index, and the
+    // block of weights each computes from (itself where the graph named none). What a consumer that
+    // walks the graph layer by layer follows instead of counting up: a graph that runs a block at
+    // several depths (Inkling 2) comes back to it. (Upstream #683.)
+    const std::vector<int> & layer_order() const { return layer_order_; }
+    int layer_block(int layer) const { return block_of(layer); }
+
     // After capture, the subset of those weights the graph only ever GATHERS ROWS from — the shape a
     // token embedding table has, and the one residency policy can exploit (see IRowSource). A name is
     // in this set only if EVERY node that referenced the tensor was a row gather taking it as the
@@ -349,6 +356,17 @@ private:
     DeviceExpertArena * device_arena_ = nullptr;
     DecideProbe * probe_ = nullptr;
     std::vector<std::string> last_node_; // per layer: name of its last node in the capture graph
+    // Graph layer -> the block whose weights it computes from, learnt at capture (-1: not seen, the
+    // layer is its own block). They differ where a model runs a block at several depths.
+    std::vector<int> block_of_;
+    // Graph layers in the order the capture graph FINISHED them: by each layer's last node, the one a
+    // dense arena paces the next layer at. Not by the first node carrying the layer's index: a graph
+    // may compute a few of a later layer's nodes ahead of everything (Hy4 Flash's n-gram lookup).
+    std::vector<int> layer_order_;
+    int block_of(int layer) const {
+        if (layer < 0 || layer >= (int) block_of_.size()) return layer;
+        return block_of_[(size_t) layer] >= 0 ? block_of_[(size_t) layer] : layer;
+    }
     // Capture-time evidence for row_gathered_weights(): every weight seen as the TABLE of a row
     // gather, and every weight seen in any way that rules that out. The verdict is the difference.
     std::unordered_set<std::string> row_gathered_;
@@ -371,6 +389,26 @@ private:
     bool predict_log_ = false;
     bool predict_prefetch_ = false;
     std::vector<ggml_tensor *> gate_w_;
+    // What the router does to a layer's logits before its argsort, where that changes their order:
+    // a per-expert bias added to the logits before the gating function (a router's own bias, the
+    // "ffn_moe_logits_biased-<il>" node), and one added after it (DeepSeek V3's exp_probs_b and its
+    // kin - Ling, Flint, LFM2 - the "ffn_moe_probs_biased-<il>" node). Learned from those nodes of the
+    // graph, so no architecture is named. A layer with neither keeps both null and is ranked on the raw
+    // scores, which is exact for a monotonic gating function. (Upstream #738.)
+    struct RouterSelection {
+        enum class Gate : uint8_t { Identity, Softmax, Sigmoid, SqrtSoftplus };
+        const ggml_tensor * pre = nullptr; // host F32 leaf added to the logits, one value per expert
+        Gate gate = Gate::Identity;
+        const ggml_tensor * bias = nullptr; // host F32 leaf added after the gating function
+        // The router's selection scores from raw gate scores, in place. A no-op without a bias.
+        void apply(std::vector<float> & scores) const;
+    };
+    std::vector<RouterSelection> sel_;
+    // Learn layer il's selection from a node that adds one of its biases (ask pass, any phase).
+    void learn_selection(const ggml_tensor * t, int il, bool before_gate);
+    void select_scores(int il, std::vector<float> & scores) const {
+        if (il >= 0 && il < (int) sel_.size()) sel_[(size_t) il].apply(scores);
+    }
     std::vector<std::vector<int32_t>> pred_stale_;  // per layer, ranked one layer early
     std::vector<std::vector<int32_t>> pred_stale2_; // per layer, ranked TWO layers early (probe only)
     std::vector<std::vector<int32_t>> pred_self_;   // per layer, ranked from its own logits
@@ -410,6 +448,7 @@ private:
         float drop_frac = 0.0f;
         int spec_max = 2;
         const ggml_tensor * gate = nullptr; // layer nl's gate matrix, snapshotted with the job
+        RouterSelection sel;                // layer nl's selection, snapshotted with the job
         std::vector<float> row;             // the gate-input row, copied on the eval thread
         std::vector<uint8_t> resident;      // residency bitmap of layer nl, snapshotted on the eval thread
     };

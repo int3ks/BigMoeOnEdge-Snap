@@ -24,6 +24,11 @@
 
 ---
 
+> [!IMPORTANT]
+> **Version 8.18 has a new engine** (llama.cpp of 19 December 2026, new Hexagon 2.0 NPU backend). It passed
+> the automatic engine tests, but is not yet tested in daily use on devices. **If you run into problems, go back to [version 8.17](https://github.com/int3ks/BigMoeOnEdge-Snap/releases/tag/v8.17)** –
+> the thoroughly tested version. Its page describes how, including how to keep your chats and settings.
+
 ## 🚀 New: Qwen4-35B-A3B runs on a tablet — at reading speed
 
 **Qwen4-35B-A3B, released on 4 December 2026, runs in BigMoeOnEdge² since v7.60** — the brand-new MoE model in a
@@ -216,11 +221,13 @@ It installs **next to** BigMoeOnEdge+: its own application id (`com.bigmoe.onedg
   live tuning. The API key is never part of the settings export.
 
 ### Engine and llama.cpp
-* **Engine work from upstream BigMoeOnEdge 0.34–0.46**, ported onto this fork's engine: context checkpoints, MoE
+* **Engine work from upstream BigMoeOnEdge 0.34–0.59**, ported onto this fork's engine: context checkpoints, MoE
   expert tensors read from the file, a cache brake, an expert cache that evicts by decayed frequency and no longer
   pushes Android into swap, failed expert reads ending the run cleanly.
-* **llama.cpp** Helldez/llama.cpp `bmoe/expert-ready-hook-0411` (upstream v0.9.0): faster Hexagon (NPU) MoE kernels,
-  DeepSeek V4.1 Flash, LFM3, **Flint** and more. Local changes in [`patches/`](patches/).
+* **llama.cpp** Helldez/llama.cpp `bmoe/rc-0.58.0-bump` (upstream of 19 December 2026): Hexagon 2.0 (NPU) with kernels
+  for Qwen3.6 / Qwen4's hybrid layers, Qwen4, DeepSeek V4.1 Flash, MiniCPM5 MoE, Hy4 Flash, Inkling 2 Mini, **Flint** and
+  more. Local changes in [`patches/`](patches/).
+* **Two engine builds in one APK:** the app picks the one with int8 matrix instructions (i8mm) where the CPU has them.
 * **MTP for every architecture** with a separate MTP drafter; most Qwen3.5/3.6 GGUFs carry their own MTP head.
 
 ### App
@@ -499,8 +506,8 @@ Full details, every curl command, and what was and was not verified: [`docs/API_
 
 * `app/src/main/cpp/core`: the customised BigMoeOnEdge engine (0.28 baseline with local patches, see `patches/`, and
   later upstream engine work ported piece by piece, see `docs/UPSTREAM_WATCH.md`). Host tests: `scripts/host-engine-tests.sh`.
-* `app/src/main/cpp/third_party/llama.cpp`: vendored Helldez/llama.cpp `bmoe/expert-ready-hook-0411` (7ac98f4,
-  upstream v0.9.0) with the local changes in `patches/0007`.
+* `app/src/main/cpp/third_party/llama.cpp`: vendored Helldez/llama.cpp `bmoe/rc-0.58.0-bump` (2cde998,
+  upstream 76559a2 of 2026-12-19) with the local changes in `patches/0011`.
 * `app/src/main/cpp/native-bridge.cpp` and `EngineNativeBridge.kt`: the JNI bridge.
 
 ### Known limitations

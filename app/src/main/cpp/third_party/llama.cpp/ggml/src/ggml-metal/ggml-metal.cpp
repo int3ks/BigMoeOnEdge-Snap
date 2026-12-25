@@ -135,6 +135,19 @@ static ggml_backend_buffer_i ggml_backend_metal_buffer_shared_i = {
     /* .cpy_tensor_n  = */ ggml_backend_metal_buffer_shared_cpy_tensor_n,
 };
 
+// exported as "ggml_backend_buffer_get_host_base" (see ggml_backend_metal_get_proc_address): the host address of the base
+// of a buffer the host may write in place with plain stores, NULL if it has none. Host memory, and Metal shared storage
+// (host and GPU address the same pages); private storage has no host address
+static void * ggml_metal_buffer_get_host_base(ggml_backend_buffer_t buffer) {
+    if (buffer == NULL || buffer->size == 0) {
+        return NULL;
+    }
+    if (buffer->iface.get_base == ggml_backend_metal_buffer_shared_get_base || ggml_backend_buffer_is_host(buffer)) {
+        return ggml_backend_buffer_get_base(buffer);
+    }
+    return NULL;
+}
+
 // private buffer
 
 static void ggml_backend_metal_buffer_private_free_buffer(ggml_backend_buffer_t buffer) {
@@ -309,7 +322,11 @@ static size_t ggml_backend_metal_buffer_type_get_alloc_size(ggml_backend_buffer_
             } break;
         case GGML_OP_TOP_K:
             {
-                res = 2*sizeof(int32_t)*ggml_nelements(tensor->src[0]);
+                res += ggml_metal_op_top_k_extra(tensor);
+            } break;
+        case GGML_OP_CONV_2D:
+            {
+                res += ggml_metal_op_conv_2d_extra_tmp(tensor);
             } break;
         case GGML_OP_ARGMAX:
             {
@@ -769,11 +786,12 @@ static void ggml_backend_metal_device_get_props(ggml_backend_dev_t dev, ggml_bac
     ggml_backend_metal_device_get_memory(dev, &props->memory_free, &props->memory_total);
 
     props->caps = {
-        /* .async                = */ true,
-        /* .host_buffer          = */ false,
-        /* .buffer_from_host_ptr = */ true,
-        /* .events               = */ true,
-        /* .mmap_support         = */ true,
+        /* .async                 = */ true,
+        /* .host_buffer           = */ false,
+        /* .buffer_from_host_ptr  = */ true,
+        /* .events                = */ true,
+        /* .mmap_support          = */ true,
+        /* .fast_async_host_input = */ false,
     };
 }
 
@@ -1050,6 +1068,9 @@ static void * ggml_backend_metal_get_proc_address(ggml_backend_reg_t reg, const 
     }
     if (strcmp(name, "ggml_backend_fusion_set_enabled") == 0) {
         return (void *)ggml_backend_metal_fusion_set_enabled;
+    }
+    if (strcmp(name, "ggml_backend_buffer_get_host_base") == 0) {
+        return (void *)ggml_metal_buffer_get_host_base;
     }
 
     return NULL;

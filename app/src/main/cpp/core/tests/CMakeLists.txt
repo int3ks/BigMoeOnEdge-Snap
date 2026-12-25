@@ -1,7 +1,7 @@
 # Host (Linux/macOS) tests of the engine core. Not part of the app build: run
 # scripts/host-engine-tests.sh, which configures this directory on its own with the vendored llama.cpp.
 cmake_minimum_required(VERSION 3.22)
-project(bmoe_host_tests VERSION 0.28.1 LANGUAGES C CXX)
+project(bmoe_host_tests VERSION 0.28.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
@@ -9,12 +9,28 @@ foreach(o LLAMA_BUILD_TESTS LLAMA_BUILD_EXAMPLES LLAMA_BUILD_SERVER LLAMA_BUILD_
           LLAMA_OPENSSL LLAMA_BUILD_UI LLAMA_USE_PREBUILT_UI GGML_OPENMP GGML_NATIVE GGML_CPU_KLEIDIAI LLAMA_LLGUIDANCE)
     set(${o} OFF CACHE BOOL "" FORCE)
 endforeach()
+# The prefill device of arch_gates_test: an rpc-server over this CPU on the loopback. Host tests only.
+set(GGML_RPC ON CACHE BOOL "" FORCE)
+# The Hexagon backend's host side over a stubbed NPU (htp_stub_test); no Hexagon SDK needed.
+option(BMOE_TEST_NPU_STUB "Build htp_stub_test over llama.cpp's stubbed Hexagon backend" OFF)
+if(BMOE_TEST_NPU_STUB)
+    set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
+    set(GGML_HEXAGON_STUB ON CACHE BOOL "" FORCE)
+endif()
 set(CPP ${CMAKE_CURRENT_LIST_DIR}/../..)
 add_subdirectory(${CPP}/third_party/llama.cpp llama_build EXCLUDE_FROM_ALL)
 set(BMOE_HAVE_LLAMA ON)
 add_subdirectory(${CPP}/core core_build)
-foreach(n file_reader_test expert_layout_test cache_brake_test session_ckpt_test)
+foreach(n file_reader_test expert_layout_test cache_brake_test session_ckpt_test arch_gates_test compute_reservation_test)
     add_executable(${n} ${n}.cpp)
     target_include_directories(${n} PRIVATE ${CPP}/core/src ${CPP}/core/src/io ${CPP}/core/src/engine ${CPP}/core/src/moe)
     target_link_libraries(${n} PRIVATE bmoe_core)
 endforeach()
+if(BMOE_TEST_NPU_STUB)
+    add_executable(htp_stub_test htp_stub_test.cpp)
+    target_link_libraries(htp_stub_test PRIVATE bmoe_core)
+    # The backend's headers name Arm's half type, which an x86 host compiler does not have.
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "arm|aarch64")
+        target_compile_definitions(ggml-hexagon PRIVATE __fp16=_Float16)
+    endif()
+endif()

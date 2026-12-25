@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      TOOLCHAIN_IMAGE: ghcr.io/snapdragon-toolchain/arm64-android@sha256:91714433626f0d94a926538a1e46ec43756c5b8e3262b91b95df1e812940aed1
+      TOOLCHAIN_IMAGE: ghcr.io/snapdragon-toolchain/arm64-android@sha256:e39e5e9c0957550a92c0de756b7556d81196c7c7f7328ed80de252bfb4878adf # v0.8 (Hexagon SDK 6.7), the image llama.cpp's own release builds with
       CCACHE_VERSION: 4.10.2
       CCACHE_SHA256: 80cab87bd510eca796467aee8e663c398239e0df1c4800a0b5dff11dca0b4f18
     steps:
@@ -212,7 +212,8 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libonedge-engine.so'
-          for f in libggml-htp-v73.so libggml-htp-v75.so libggml-htp-v79.so libggml-htp-v81.so; do
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libonedge-engine-i8mm.so'
+          for f in libggml-htp-v73.so libggml-htp-v75.so libggml-htp-v79.so libggml-htp-v81.so libggml-htp-v85.so; do
             unzip -l "$APK" | grep -q "assets/hexagon/$f" || { echo "::error::Missing $f in APK"; exit 1; }
           done
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)

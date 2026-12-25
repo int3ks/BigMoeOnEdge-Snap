@@ -161,11 +161,14 @@ constexpr uint64_t k_max_blob = 8ull << 30;
 
 bool put(std::FILE * f, const void * p, size_t n) { return n == 0 || std::fwrite(p, 1, n, f) == n; }
 bool get(std::FILE * f, void * p, size_t n) { return n == 0 || std::fread(p, 1, n, f) == n; }
-bool put_blob(std::FILE * f, const std::vector<uint8_t> & v) {
+// A template: llama.cpp keeps its state blobs in a vector with an allocator of its own (common_state_data).
+template <typename Bytes>
+bool put_blob(std::FILE * f, const Bytes & v) {
     const uint64_t n = v.size();
     return put(f, &n, sizeof n) && put(f, v.data(), v.size());
 }
-bool get_blob(std::FILE * f, std::vector<uint8_t> & v) {
+template <typename Bytes>
+bool get_blob(std::FILE * f, Bytes & v) {
     uint64_t n = 0;
     if (!get(f, &n, sizeof n) || n > k_max_blob) return false;
     try {

@@ -457,12 +457,18 @@ struct Session::Impl {
         Impl & im;
         ~PlacementGuard() { im.place_prefill(false); }
     };
-    // Every llama_memory_clear(data) of the target context goes through here: llama.cpp clears the
-    // buffers it allocated, which a moved model state no longer lives in.
-    void clear_memory(llama_context * c) {
-        llama_memory_clear(llama_get_memory(c), true);
-        if (prefill) prefill->clear_state();
-    }
+    // Every drop of a context's memory goes through here (a new chat whose prefix nothing stands in
+    // for, a rollback with no boundary to rewind to, perplexity, a discarded capture or warm-up). It
+    // forgets the cells and leaves the buffers as they are. A data clear memsets the whole KV, and the
+    // positions a conversation never reached are zero pages from llama.cpp's own clear at allocation,
+    // which a kernel with compressed swap parks there at almost no cost: the memset faults all of them
+    // back in as real memory at once, on a phone right when a new chat arrives. The buffers do not need
+    // it: a free cell is masked out of attention, and the graph zeroes the recurrent state of a cell
+    // that has no source before reading it (rs_z). A partial seq_rm and a checkpoint restore leave the
+    // same stale-but-free cells behind on every turn. A state a prefill device moved needs it no more:
+    // the mask and rs_z are read from the cells, which stay llama.cpp's wherever the bytes live.
+    // (Upstream #711.)
+    void clear_memory(llama_context * c) { llama_memory_clear(llama_get_memory(c), /*data=*/false); }
 
     // The MTP draft source (SpecConfig::source == mtp). A SECOND context over the SAME model,
     // created with ctx_type = MTP so llama.cpp builds the nextn graph instead of the trunk one. It
@@ -1718,7 +1724,12 @@ std::unique_ptr<Session> Session::open(const SessionConfig & cfg,
         im.clear_memory(ctx); // discard warm-up KV
         if (im.ctx_dft) llama_memory_clear(llama_get_memory(im.ctx_dft.get()), true);
     }
-    im.checkpoints.configure(cfg.ctx_checkpoints, cfg.checkpoint_min_step, llama_model_n_swa(model),
+    // The window a checkpoint is judged against is the attention's, and a memory with a recurrent part
+    // reports that part's one position as its minimum, never the window's start: such a model is judged
+    // as one without a window, as llama.cpp's server judges it. A windowed model with a recurrent state
+    // otherwise never found a checkpoint it could restore. (Upstream #683.)
+    const bool recurrent_state = llama_model_is_recurrent(model) || llama_model_is_hybrid(model);
+    im.checkpoints.configure(cfg.ctx_checkpoints, cfg.checkpoint_min_step, recurrent_state ? 0 : llama_model_n_swa(model),
                              (size_t) cfg.checkpoint_budget_mib << 20);
 
     if (load_cancel_requested()) return fail("");
@@ -1991,7 +2002,7 @@ RunResult Session::generate(const GenerateRequest & req,
     }
     if (im.kv_has_media || image_turn) {
         im.clear_memory(ctx);
-        if (im.ctx_dft) im.clear_memory(im.ctx_dft.get());
+        if (im.ctx_dft) llama_memory_clear(llama_get_memory(im.ctx_dft.get()), true);
         im.forget_kv_tokens();
         im.kv_has_media = false;
     }
@@ -2057,11 +2068,11 @@ RunResult Session::generate(const GenerateRequest & req,
             }
             if (have_tools) inputs.tools = common_chat_tools_parse_oaicompat(common_json::parse(req.chat_tools_json));
             if (!req.chat_tool_choice.empty())
-                inputs.tool_choice = common_chat_tool_choice_parse_oaicompat(req.chat_tool_choice);
+                inputs.tool_choice = common_chat_tool_choice_parse_oaicompat(common_json(req.chat_tool_choice), inputs.tools);
             inputs.parallel_tool_calls = true;
             common_chat_params cp = common_chat_templates_apply(im.chat_tmpls.get(), inputs);
             prompt = cp.prompt.str();
-            parse_params = detail::build_parse_params(cp);
+            parse_params = detail::build_parse_params(cp, im.vocab);
             message_delimiters = cp.message_delimiters;
         } catch (const std::exception & e) {
             // No raw-prompt fallback here: there is no single "prompt" to fall back to.
@@ -2108,7 +2119,7 @@ RunResult Session::generate(const GenerateRequest & req,
 
             common_chat_params cp = common_chat_templates_apply(im.chat_tmpls.get(), inputs);
             prompt = cp.prompt.str();
-            parse_params = detail::build_parse_params(cp);
+            parse_params = detail::build_parse_params(cp, im.vocab);
             message_delimiters = cp.message_delimiters;
         } catch (const std::exception & e) {
             std::fprintf(stderr, "bmoe: chat template apply failed (%s); using raw prompt\n", e.what());
@@ -2233,7 +2244,8 @@ RunResult Session::generate(const GenerateRequest & req,
         std::string content;   // the answer, reasoning stripped
         std::string reasoning; // the thinking span, empty unless the parser split one out
     };
-    auto shown_view = [&](const std::string & raw, bool partial) -> ShownView {
+    auto shown_view = [&](const common_chat_input & in, bool partial) -> ShownView {
+        const std::string & raw = in.text;
         if (!chat_on) return {raw, ""};
         // A prefilled turn resumes mid-answer: the reasoning span and the turn header the parser
         // anchors on are already in the prompt, not in the stream, so there is nothing to strip —
@@ -2242,7 +2254,7 @@ RunResult Session::generate(const GenerateRequest & req,
         // disguise a model this mechanism does not work on; the honest report is ThinkControl::None.)
         if (prefilled_answer) return {raw, ""};
         try {
-            common_chat_msg msg = common_chat_parse(common_chat_input(raw), partial, parse_params);
+            common_chat_msg msg = common_chat_parse(in, partial, parse_params);
             int spans = 0;
             // An answer that so far is only (the start of) empty spans shows as nothing: text sent to
             // the app cannot be taken back, and a retried turn would then never stream.
@@ -2501,6 +2513,9 @@ RunResult Session::generate(const GenerateRequest & req,
     // ── greedy generation ──
     res.ok = true;
     std::string gen;
+    // `gen` with the id of each token it came from, the input the template's parser reads: its special
+    // markers are matched by id (chat_parse.h). Kept in step with `gen`.
+    common_chat_input gen_in;
     int n_gen = 0;
     double gen_seconds = 0.0;
 
@@ -2809,6 +2824,7 @@ RunResult Session::generate(const GenerateRequest & req,
             int np = llama_token_to_piece(im.vocab, out, piece, sizeof(piece), 0, true);
             std::string delta = np > 0 ? std::string(piece, np) : std::string();
             gen += delta;
+            if (chat_on && !delta.empty()) gen_in.append(delta, out);
             if (!in_call && !call_word.empty() &&
                 gen.find(call_word, gen.size() > delta.size() + call_word.size() ? gen.size() - delta.size() - call_word.size() : 0) != std::string::npos)
                 in_call = true;
@@ -2832,7 +2848,7 @@ RunResult Session::generate(const GenerateRequest & req,
             // Only when someone will read it: the parser cannot resume, so this re-parses everything
             // generated so far on every token, and off the chat path it is a full copy of the same.
             if (req.render_text || stateless) {
-                ShownView sv = shown_view(gen, /*partial*/ true);
+                ShownView sv = shown_view(gen_in, /*partial*/ true);
                 m.text = std::move(sv.content);
                 m.reasoning = std::move(sv.reasoning);
                 if (stateless && !req.stop.empty()) {
@@ -3056,7 +3072,7 @@ RunResult Session::generate(const GenerateRequest & req,
     bool final_parsed = false;
     if (chat_on && !prefilled_answer) {
         try {
-            final_msg = common_chat_parse(common_chat_input(gen), /*is_partial*/ false, parse_params);
+            final_msg = common_chat_parse(gen_in, /*is_partial*/ false, parse_params);
             final_parsed = true;
         } catch (const std::exception & e) {
             detail::warn_parse_failed_once(e.what());
@@ -3140,7 +3156,7 @@ RunResult Session::generate(const GenerateRequest & req,
 
 namespace {
 
-constexpr char k_kv_aux_magic[8] = {'B', 'M', 'O', 'E', 'K', 'V', 'A', '1'};
+constexpr char k_kv_aux_magic[8] = {'B', 'M', 'O', 'E', 'K', 'V', 'A', '2'};
 constexpr uint32_t k_kv_aux_end = 0x454b5621u;
 
 uint64_t file_bytes(const std::string & path) {

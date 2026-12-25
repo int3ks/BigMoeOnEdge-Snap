@@ -216,9 +216,10 @@ val verifyPrebuiltNpuLibs = tasks.register("verifyPrebuiltNpuLibs") {
     doLast {
         val jni = file("src/main/jniLibs/arm64-v8a")
         val dspAssets = file("src/main/assets/hexagon")
-        val requiredJni = listOf("libonedge-engine.so", "libc++_shared.so")
+        val requiredJni = listOf("libonedge-engine.so", "libonedge-engine-i8mm.so", "libc++_shared.so")
         val requiredDsp = listOf(
-            "libggml-htp-v73.so", "libggml-htp-v75.so", "libggml-htp-v79.so", "libggml-htp-v81.so"
+            "libggml-htp-v73.so", "libggml-htp-v75.so", "libggml-htp-v79.so", "libggml-htp-v81.so",
+            "libggml-htp-v85.so"
         )
         val missingJni = requiredJni.filterNot { File(jni, it).isFile && File(jni, it).length() > 0L }
         val missingDsp = requiredDsp.filterNot { File(dspAssets, it).isFile && File(dspAssets, it).length() > 0L }

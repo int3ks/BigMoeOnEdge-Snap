@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <memory>
@@ -35,7 +36,7 @@
 #include "bmoe/session.h"
 #include "bmoe/load_progress.h"
 #include "ggml-backend.h"
-#include "llama.h" // llama_set_graph_compute_hook (local patch, see patches/0007)
+#include "llama.h" // llama_set_graph_compute_hook (local patch, see patches/0011)
 #include "ggml-cpu.h" // ggml_cpu_has_* : one-time CPU feature line in the log (diagnostic only)
 #ifdef BMOE_PIN_FAST_CORES
 #include "perf_tuning.h"
@@ -45,6 +46,14 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+#ifdef BMOE_HAVE_HEXAGON
+// The Hexagon backend's host buffer stays off unless something set it (HexagonRuntimeSetup.kt does the same before the
+// library is loaded). llama.cpp turned it on by default (0911); on the prefill-device path it made loads hang and sent
+// an op of every decoded token to the DSP, and upstream BigMoeOnEdge switches it off in every front end too. Read when
+// the backend registers, on the first use of a device, so a static initializer is early enough.
+static const int g_hexagon_env = setenv("GGML_HEXAGON_HOSTBUF", "0", /*overwrite=*/0);
+#endif
 
 // ---- CPU cores chosen in Settings ---------------------------------------------------------------------------
 // Bit i = cpu i, one mask for decode (single-token graphs) and one for prefill (batched graphs); 0 = let Android

@@ -13,6 +13,7 @@ The native configure command must supply `-DBMOE_ENABLE_HEXAGON=ON`, the actual 
 The build intentionally stages only these Android ARM64 ABI libraries in `app/src/main/jniLibs/arm64-v8a/`:
 
 - `libonedge-engine.so`
+- `libonedge-engine-i8mm.so` (the same engine with int8 matrix kernels; the app loads it where the CPU has them)
 - `libc++_shared.so`
 
 The DSP-side skeleton ELF files are **not** Android ARM64 JNI libraries. They are staged as APK assets under `app/src/main/assets/hexagon/`:
@@ -21,8 +22,9 @@ The DSP-side skeleton ELF files are **not** Android ARM64 JNI libraries. They ar
 - `libggml-htp-v75.so`
 - `libggml-htp-v79.so`
 - `libggml-htp-v81.so`
+- `libggml-htp-v85.so`
 
-Before the native engine is loaded, `HexagonRuntimeSetup` extracts the four files to the app-private `files/hexagon-dsp` directory and prepends that directory to `ADSP_LIBRARY_PATH`, preserving pre-existing paths. On a CPU-only APK, the asset bundle is absent and startup setup safely no-ops.
+Before the native engine is loaded, `HexagonRuntimeSetup` extracts the five files to the app-private `files/hexagon-dsp` directory and prepends that directory to `ADSP_LIBRARY_PATH`, preserving pre-existing paths. On a CPU-only APK, the asset bundle is absent and startup setup safely no-ops.
 
 ## Capability states and fail-closed behavior
 

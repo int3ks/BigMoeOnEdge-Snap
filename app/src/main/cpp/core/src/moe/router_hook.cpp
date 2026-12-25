@@ -6,6 +6,7 @@
 #include "device_arena.h"
 #include "../io/platform_io.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -53,6 +54,19 @@ static int match_expert(const char * name, const MoeRecipe & r, int & il_out) {
         }
     }
     return -1;
+}
+
+// The block a weight is filed under: the <il> of "blk.<il>.<suffix>", or -1 for a tensor outside any block.
+static int weight_block(const char * name) {
+    if (std::strncmp(name, "blk.", 4) != 0) return -1;
+    const char * p = name + 4;
+    if (*p < '0' || *p > '9') return -1;
+    int il = 0;
+    for (; *p >= '0' && *p <= '9'; ++p) {
+        il = il * 10 + (*p - '0');
+        if (il > (1 << 20)) return -1;
+    }
+    return *p == '.' ? il : -1;
 }
 
 // Every routing node this hook looks for — the topk, the weight chain, the gate matmul — is named
@@ -189,6 +203,8 @@ void RouterHook::begin_capture() {
     captured_state_objects_.clear();
     captured_state_seen_.clear();
     last_node_.assign((size_t) n_layer_, std::string());
+    block_of_.assign((size_t) (n_layer_ > 0 ? n_layer_ : 0), -1);
+    layer_order_.clear();
     row_gathered_.clear();
     row_disqualified_.clear();
     non_matrix_weights_.clear();
@@ -356,6 +372,7 @@ void RouterHook::set_route_ahead(int n) {
     // both probe and prefetch off, so make sure they exist rather than assume who ran first.
     if (gate_w_.size() != (size_t) nl) gate_w_.assign((size_t) nl, nullptr);
     if (h_t_.size() != (size_t) nl) h_t_.assign((size_t) nl, nullptr);
+    if (sel_.size() != (size_t) nl) sel_.assign((size_t) nl, RouterSelection{});
     // The GEMV runs on the shared prediction worker (predict_prefetch is mutually exclusive, so
     // the job slot is never contended); own the thread's lifecycle the same way it does.
     if (route_ahead_ > 0 && !pred_worker_.joinable()) pred_worker_ = std::thread([this] { predict_worker_main(); });
@@ -381,6 +398,7 @@ void RouterHook::predict_reset() {
     const int n = n_layer_ > 0 ? n_layer_ : 0;
     gate_w_.assign(n, nullptr);
     h_t_.assign(n, nullptr);
+    sel_.assign(n, RouterSelection{});
     pred_stale_.assign(n, std::vector<int32_t>{});
     pred_stale2_.assign(n, std::vector<int32_t>{});
     pred_self_.assign(n, std::vector<int32_t>{});
@@ -429,6 +447,7 @@ void RouterHook::predict_worker_main() {
         if (job.commit && job.nl >= 0 && quantize_gate(job.nl)) scored = gate_scores_q(job.nl, job.row, scores);
 #endif
         if (!scored) scored = job.gate && gate_scores(job.gate, job.row, scores);
+        if (scored) job.sel.apply(scores);
         if (job.commit) {
             ra_gemv_ns_.fetch_add(
                 (long long) std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - tg0)
@@ -601,6 +620,82 @@ void RouterHook::rank_top_k(const std::vector<float> & scores, int k, std::vecto
         if (best < 0) break;
         out.push_back((int32_t) best);
     }
+}
+
+// (Ported from upstream #738.)
+// The node that adds a bias reads two sources: what it is added to and the bias leaf. Added to the
+// logits matmul, it comes before the gating function. Added to anything else, it comes after the
+// function that made it from the logits. All of it is read off the graph, so a gating function or a
+// bias this does not recognise leaves the layer as it was (raw ranking, approximate) rather than
+// guessed.
+void RouterHook::learn_selection(const ggml_tensor * t, int il, bool before_gate) {
+    if (il < 0 || il >= (int) sel_.size() || t->op != GGML_OP_ADD) return;
+    const ggml_tensor * probs = t->src[0];
+    const ggml_tensor * bias = t->src[1];
+    if (!probs || !bias || bias->op != GGML_OP_NONE || bias->type != GGML_TYPE_F32 || !host_readable(bias) ||
+        !ggml_is_contiguous(bias) || bias->ne[0] != probs->ne[0])
+        return;
+    const bool on_logits = match_layer_node(probs->name, "ffn_moe_logits-") >= 0;
+    RouterSelection & r = sel_[(size_t) il];
+    // The router's own bias, on the logits before any function of them. A model that routes on its
+    // own may name its selection add the same way: the bias is then the last thing before the
+    // argsort, which is what an identity gate followed by the bias says.
+    if (before_gate) {
+        if (on_logits) r.pre = bias;
+        return;
+    }
+    const bool on_biased_logits = match_layer_node(probs->name, "ffn_moe_logits_biased-") >= 0;
+    if (probs->op == GGML_OP_SOFT_MAX) {
+        r.gate = RouterSelection::Gate::Softmax;
+    } else if (probs->op == GGML_OP_UNARY && ggml_get_unary_op(probs) == GGML_UNARY_OP_SIGMOID) {
+        r.gate = RouterSelection::Gate::Sigmoid;
+    } else if (probs->op == GGML_OP_SQRT && probs->src[0] && probs->src[0]->op == GGML_OP_UNARY &&
+               ggml_get_unary_op(probs->src[0]) == GGML_UNARY_OP_SOFTPLUS) {
+        r.gate = RouterSelection::Gate::SqrtSoftplus;
+    } else if (on_logits || on_biased_logits) {
+        r.gate = RouterSelection::Gate::Identity; // the logits are the probabilities (softmax_weight)
+    } else {
+        return;
+    }
+    r.bias = bias;
+}
+
+void RouterHook::RouterSelection::apply(std::vector<float> & s) const {
+    if (s.empty()) return;
+    if (pre && (size_t) pre->ne[0] == s.size()) {
+        const float * b = (const float *) pre->data;
+        for (size_t e = 0; e < s.size(); ++e)
+            s[e] += b[e];
+    }
+    // Without a bias after it, the gating function cannot change the order: rank what is there.
+    if (!bias || (size_t) bias->ne[0] != s.size()) return;
+    switch (gate) {
+    case Gate::Identity:
+        break;
+    case Gate::Softmax: {
+        const float mx = *std::max_element(s.begin(), s.end());
+        float sum = 0.0f;
+        for (float & v : s) {
+            v = std::exp(v - mx);
+            sum += v;
+        }
+        for (float & v : s)
+            v /= sum;
+        break;
+    }
+    case Gate::Sigmoid:
+        for (float & v : s)
+            v = 1.0f / (1.0f + std::exp(-v));
+        break;
+    case Gate::SqrtSoftplus:
+        // ggml's softplus is the identity past 20, where log1p(exp(x)) equals x in float anyway
+        for (float & v : s)
+            v = std::sqrt(v > 20.0f ? v : std::log1p(std::exp(v)));
+        break;
+    }
+    const float * b = (const float *) bias->data;
+    for (size_t e = 0; e < s.size(); ++e)
+        s[e] += b[e];
 }
 
 // Build the int8 mirror of layer il's gate matrix (see the header for why). One symmetric scale
@@ -837,6 +932,7 @@ void RouterHook::route_ahead_submit(ggml_tensor * ids, int il, int nu, int nt) {
         const auto tw0 = std::chrono::steady_clock::now();
         if (gate_w_[il] && row_to_float(h, j, pred_row_) && gate_scores(gate_w_[il], pred_row_, pred_scores_)) {
             std::vector<int32_t> ctrl;
+            select_scores(il, pred_scores_);
             rank_top_k(pred_scores_, nu, ctrl);
             int hits = 0;
             for (int k = 0; k < nu; ++k) {
@@ -877,6 +973,7 @@ void RouterHook::route_ahead_submit(ggml_tensor * ids, int il, int nu, int nt) {
         pred_job_.commit = true;
         pred_job_.drop_frac = drop_frac_; // the issue list is drop-aware; the commit is not
         pred_job_.gate = wn;
+        pred_job_.sel = sel_[(size_t) nl];
         pred_job_.row = pred_row_;
         pred_job_pending_ = true;
     }
@@ -1031,13 +1128,17 @@ void RouterHook::predict_at_logits(ggml_tensor * t, int il) {
     // to reproduce the routing the graph is about to compute from those very two tensors, so it is
     // also the check that this GEMV agrees with llama.cpp's. Probe-only — the prefetch has no use
     // for a prediction of the layer it is already standing in, and skipping it halves the tax.
-    if (predict_log_ && gate_w_[il] && gate_scores(gate_w_[il], pred_row_, pred_scores_))
+    if (predict_log_ && gate_w_[il] && gate_scores(gate_w_[il], pred_row_, pred_scores_)) {
+        select_scores(il, pred_scores_);
         rank_top_k(pred_scores_, predict_max_k, pred_self_[il]);
+    }
 
     // Stale-gate: the NEXT layer's matrix on this layer's input — the prediction under test. Silent
     // on the first token of a run, whose next layer has not been seen yet; score_layer counts those.
-    if (nl < n_layer_ && gate_w_[nl] && gate_scores(gate_w_[nl], pred_row_, pred_scores_))
+    if (nl < n_layer_ && gate_w_[nl] && gate_scores(gate_w_[nl], pred_row_, pred_scores_)) {
+        select_scores(nl, pred_scores_);
         rank_top_k(pred_scores_, predict_max_k, pred_stale_[nl]);
+    }
 
     // Stale-2: the matrix two layers ahead on the same input — the accuracy the ASYNC prefetch
     // actually runs at (see predict_at_topk for why its horizon is two). Probe-only bookkeeping;
@@ -1045,8 +1146,10 @@ void RouterHook::predict_at_logits(ggml_tensor * t, int il) {
     const int n2 = il + 2;
     if (predict_log_ && n2 < n_layer_) {
         pred_stale2_[n2].clear();
-        if (gate_w_[n2] && gate_scores(gate_w_[n2], pred_row_, pred_scores_))
+        if (gate_w_[n2] && gate_scores(gate_w_[n2], pred_row_, pred_scores_)) {
+            select_scores(n2, pred_scores_);
             rank_top_k(pred_scores_, predict_max_k, pred_stale2_[n2]);
+        }
     }
 }
 
@@ -1112,6 +1215,7 @@ void RouterHook::predict_at_topk(ggml_tensor * t, int il, int nu, int nt) {
     if (++wd_rout_ % wd_interval == 0 && gate_w_[il] && row_to_float(h, j, pred_row_) &&
         gate_scores(gate_w_[il], pred_row_, pred_scores_)) {
         std::vector<int32_t> ctrl;
+        select_scores(il, pred_scores_);
         rank_top_k(pred_scores_, nu, ctrl);
         const int32_t * actual = gathered_.data() + (size_t) (nt - 1) * nu;
         int hits = 0;
@@ -1156,6 +1260,7 @@ void RouterHook::predict_at_topk(ggml_tensor * t, int il, int nu, int nt) {
         pred_job_.drop_frac = drop_frac_;
         pred_job_.spec_max = pred_spec_max_;
         pred_job_.gate = wn;
+        pred_job_.sel = sel_[(size_t) nl];
         pred_job_.row = pred_row_;
         pred_job_.resident = pred_res_;
         pred_job_pending_ = true;
@@ -1388,9 +1493,29 @@ bool RouterHook::on_eval(ggml_tensor * t, bool ask) {
             // index is that layer's end.
             const int nl = node_layer(t->name);
             if (nl >= 0 && nl < (int) last_node_.size()) last_node_[(size_t) nl] = t->name;
+            // A layer moves to the back each time one of its nodes comes, so the order is that of the
+            // layers' last nodes. Capture walks the graph once, so the linear search is paid once per node.
+            if (nl >= 0 && nl < n_layer_) {
+                const auto at = std::find(layer_order_.begin(), layer_order_.end(), nl);
+                if (at == layer_order_.end() || at + 1 != layer_order_.end()) {
+                    if (at != layer_order_.end()) layer_order_.erase(at);
+                    layer_order_.push_back(nl);
+                }
+            }
             for (int s = 0; s < GGML_MAX_SRC; ++s) {
                 ggml_tensor * src = t->src[s];
                 if (!src || src->name[0] == '\0') continue;
+                // Whose weights this graph layer computes from: the block its weights are named after. A
+                // model may run one block at several depths of its graph (a looped core, Inkling 2: each
+                // later pass is a layer of the graph over the first pass's tensors), and such a layer's
+                // routing has to ask for that block's experts. The first block weight a layer reads says
+                // it, and the matrix of its indexed matmul, the expert tensor itself, has the last word.
+                if (nl >= 0 && nl < n_layer_) {
+                    const int block = weight_block(src->name);
+                    const bool experts = t->op == GGML_OP_MUL_MAT_ID && s == 0;
+                    if (block >= 0 && block < n_layer_ && (experts || block_of_[(size_t) nl] < 0))
+                        block_of_[(size_t) nl] = block;
+                }
                 // Memory-module state, reached through a view. Not a weight: recorded apart.
                 ggml_tensor * base = src->view_src ? src->view_src : src;
                 if (std::strncmp(base->name, "cache_", 6) == 0) {
@@ -1489,7 +1614,10 @@ bool RouterHook::on_eval(ggml_tensor * t, bool ask) {
     // One prefix test decides whether any of the three matchers below can possibly fire. The vast
     // majority of a graph's nodes fail it and leave having done nothing else.
     const bool moe_node = is_moe_node(t->name);
-    const int il = moe_node ? match_layer_node(t->name, "ffn_moe_topk-") : -1;
+    // Every routing node below is filed under the BLOCK its layer computes from, the index the streamer
+    // loads by (block_of): on a graph that runs a block at several depths the layer's own index is
+    // another. The device arena alone is told the graph's layer, since it follows the graph's order.
+    const int il = moe_node ? block_of(match_layer_node(t->name, "ffn_moe_topk-")) : -1;
     const bool is_topk = il >= 0;
     // The weight nodes are asked for by a traced run, and by the drop policy, which decides on the
     // weights the matmul will actually apply. Each extra ask is another barrier — a handful per MoE
@@ -1498,6 +1626,7 @@ bool RouterHook::on_eval(ggml_tensor * t, bool ask) {
     const bool want_weights = trace_on_ || drop_armed();
     const int weight_variant = (moe_node && want_weights) ? match_weights(t->name, wl) : -1;
     const bool is_weights = weight_variant >= 0;
+    if (is_weights) wl = block_of(wl);
     // Which of them is worth a BARRIER is a narrower question than which of them we recognise. The
     // chain's earlier nodes exist only so the terminal one can be identified; once a layer's
     // terminal is known, both consumers — the drop policy's decision point and the trace's
@@ -1515,8 +1644,16 @@ bool RouterHook::on_eval(ggml_tensor * t, bool ask) {
     // for free, so it asks for nothing and validates its barrier-less read with the watchdog
     // instead. Decode-only either way. The "-" in the pattern is what keeps
     // "ffn_moe_logits_biased-<il>" — a different node — from matching.
+    // A layer's selection bias is learned in any phase: the prompt's graph carries the same node, so
+    // the first decoded token is already ranked the way the router ranks it.
+    if (ask && moe_node && (predict_on() || route_ahead_ > 0)) {
+        if (const int bl = match_layer_node(t->name, "ffn_moe_logits_biased-"); bl >= 0)
+            learn_selection(t, block_of(bl), /*before_gate=*/true);
+        else
+            learn_selection(t, block_of(match_layer_node(t->name, "ffn_moe_probs_biased-")), /*before_gate=*/false);
+    }
     const int gl = (moe_node && (predict_on() || route_ahead_ > 0) && source_ && batch_phase_ == 1)
-                       ? match_layer_node(t->name, "ffn_moe_logits-")
+                       ? block_of(match_layer_node(t->name, "ffn_moe_logits-"))
                        : -1;
     const bool is_logits = gl >= 0;
     if (ask && is_logits && gl < n_layer_) {

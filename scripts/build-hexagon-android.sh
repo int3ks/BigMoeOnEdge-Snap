@@ -21,11 +21,11 @@
 # loads the one matching the phone), and this NDK's libc++_shared.so (the one the libs were built
 # against). scripts/stage-hexagon-jnilibs.ps1 puts them in the app.
 #
-#   HTP_ARCHS  skels to build (default: every generation the backend supports, v73..v81)
+#   HTP_ARCHS  skels to build (default: every generation the backend supports, v73..v85)
 #   CPU_ARCH   GGML_CPU_ARM_ARCH (default: the release's armv8.2-a+dotprod+fp16)
 set -euo pipefail
 
-HTP_ARCHS="${HTP_ARCHS:-v73 v75 v79 v81}"
+HTP_ARCHS="${HTP_ARCHS:-v73 v75 v79 v81 v85}"
 CPU_ARCH="${CPU_ARCH:-armv8.2-a+dotprod+fp16}"
 OUT="${OUT:-/workspace/build-hexagon}"
 

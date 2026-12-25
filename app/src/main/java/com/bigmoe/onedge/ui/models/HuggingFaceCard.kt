@@ -80,7 +80,7 @@ private val HF_LEGEND = listOf(
     "Q4_K_XL" to "~5 bit · Unsloth UD: Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · a bit slower, a bit better than Q4_K_M · NPU yes (as Q4_K_M)",
     "Q5_K_M / Q6_K" to "5.7 / 6.6 bit · slower, much bigger (more flash reads) · NPU yes · near lossless",
     "Q8_0" to "8.5 bit · simple but twice the bytes of Q4 · NPU yes · lossless for practical use",
-    "Q3_K_M / Q2_K" to "~3.9 / ~3 bit · small, not faster on CPU · NPU no (CPU prefill, slow) · clearly worse; only i1/UD files",
+    "Q3_K_M / Q2_K" to "~3.9 / ~3 bit · small, not faster on CPU · NPU yes · clearly worse; only i1/UD files",
     "IQ2_XS" to "~2.3 bit · slow kernels · NPU no · last resort for models that do not fit otherwise",
     "MXFP4" to "4.25 bit · fast where the model was trained for it (gpt-oss) · NPU yes",
 )

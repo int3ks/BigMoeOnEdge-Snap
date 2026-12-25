@@ -77,9 +77,6 @@ public:
     // before and drained after, and a failed expert read fails the decode: the graph would have
     // computed on a slot that never filled.
     int decode(llama_context * ctx, const llama_batch & b);
-    // For every llama_memory_clear(data) of the target context: llama.cpp clears the buffers it
-    // allocated, which the moved model state no longer lives in.
-    void clear_state();
 
     uint64_t arena_read_bytes() const { return arena_ ? arena_->read_bytes() : 0; }
     uint64_t arena_cache_bytes() const { return arena_ ? arena_->cache_bytes() : 0; }
@@ -101,6 +98,7 @@ private:
 
     ggml_backend_dev_t devs_[2];
     RouterHook * hook_ = nullptr;
+    int n_layer_trunk_ = 0; // open()'s: the MTP head's layer is never part of a device graph
     ExpertStreamSource * cache_read_ = nullptr;
     std::vector<LayerExperts> arena_layers_;
     std::vector<std::string> arena_shards_;

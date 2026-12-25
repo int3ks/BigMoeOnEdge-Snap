@@ -70,11 +70,35 @@ interface NativeChatCallback {
     )
 }
 
+/**
+ * Loads the engine build that fits this CPU. The NPU APK carries it twice: `onedge-engine` for every arm64 phone
+ * since about 2018, and `onedge-engine-i8mm`, whose int8 matrix kernels (Snapdragon 8 Gen 1 and later) read prompts
+ * faster on the CPU. The i8mm one would crash on an older CPU, so it is loaded only where every core reports the
+ * feature; an APK without it (the CPU-only build) falls back to the plain engine.
+ */
+private fun loadEngineLibrary() {
+    if (cpuHasI8mm()) {
+        try {
+            System.loadLibrary("onedge-engine-i8mm")
+            return
+        } catch (_: UnsatisfiedLinkError) {
+            // not in this APK
+        }
+    }
+    System.loadLibrary("onedge-engine")
+}
+
+/** True when every core's "Features" line in /proc/cpuinfo lists i8mm. */
+internal fun cpuHasI8mm(cpuInfo: String = runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrDefault("")): Boolean {
+    val features = cpuInfo.lineSequence().filter { it.startsWith("Features") }.toList()
+    return features.isNotEmpty() && features.all { line -> line.substringAfter(':').split(' ', '\t').contains("i8mm") }
+}
+
 /** The JNI surface. Function names are bound to native-bridge.cpp by name; do not rename. */
 class EngineNativeBridge {
 
     init {
-        System.loadLibrary("onedge-engine")
+        loadEngineLibrary()
     }
 
     /**

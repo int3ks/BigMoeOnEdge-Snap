@@ -22,7 +22,8 @@ object HexagonRuntimeSetup {
         "libggml-htp-v73.so",
         "libggml-htp-v75.so",
         "libggml-htp-v79.so",
-        "libggml-htp-v81.so"
+        "libggml-htp-v81.so",
+        "libggml-htp-v85.so"
     )
 
     @JvmStatic
@@ -71,6 +72,10 @@ object HexagonRuntimeSetup {
             val existing = runCatching { Os.getenv("ADSP_LIBRARY_PATH") }.getOrNull().orEmpty()
             val paths = (listOf(target.absolutePath) + existing.split(';').filter(String::isNotBlank)).distinct()
             Os.setenv("ADSP_LIBRARY_PATH", paths.joinToString(";"), true)
+            // Hexagon's host buffer stays off (the backend turns it on by default since llama.cpp 0911): the prefill
+            // binds its own buffers, and with it on, loads hung on this path and a decoded token got ops of the DSP.
+            // An explicit value wins. The native bridge sets the same default before the backend registers.
+            Os.setenv("GGML_HEXAGON_HOSTBUF", "0", false)
             Log.i(TAG, "Configured ADSP_LIBRARY_PATH with ${skeletons.size} extracted DSP skeletons")
         } catch (t: Throwable) {
             // Don't break non-NPU functionality due to an optional accelerator setup failure.

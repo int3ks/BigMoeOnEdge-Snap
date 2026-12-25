@@ -6,8 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JNI_DIR="${1:-$ROOT/app/src/main/jniLibs/arm64-v8a}"
 DSP_DIR="${2:-$ROOT/app/src/main/assets/hexagon}"
-engine_required=(libonedge-engine.so libc++_shared.so)
-dsp_required=(libggml-htp-v73.so libggml-htp-v75.so libggml-htp-v79.so libggml-htp-v81.so)
+engine_required=(libonedge-engine.so libonedge-engine-i8mm.so libc++_shared.so)
+dsp_required=(libggml-htp-v73.so libggml-htp-v75.so libggml-htp-v79.so libggml-htp-v81.so libggml-htp-v85.so)
 
 for dir in "$JNI_DIR" "$DSP_DIR"; do
   [[ -d "$dir" ]] || { echo "ERROR: required payload directory not found: $dir" >&2; exit 1; }
@@ -32,6 +32,13 @@ engine_machine="$(machine_of "$JNI_DIR/libonedge-engine.so")"
 [[ "$engine_machine" == *AArch64* ]] || {
   echo "ERROR: libonedge-engine.so must target Android arm64-v8a; ELF machine=${engine_machine:-unknown}" >&2; exit 1;
 }
+i8mm_machine="$(machine_of "$JNI_DIR/libonedge-engine-i8mm.so")"
+[[ "$i8mm_machine" == *AArch64* ]] || {
+  echo "ERROR: libonedge-engine-i8mm.so must target Android arm64-v8a; ELF machine=${i8mm_machine:-unknown}" >&2; exit 1;
+}
+if cmp -s "$JNI_DIR/libonedge-engine.so" "$JNI_DIR/libonedge-engine-i8mm.so"; then
+  echo "ERROR: both engine libraries are the same file; the i8mm build did not take its CPU target" >&2; exit 1
+fi
 cpp_machine="$(machine_of "$JNI_DIR/libc++_shared.so")"
 [[ "$cpp_machine" == *AArch64* ]] || {
   echo "ERROR: libc++_shared.so must target Android arm64-v8a; ELF machine=${cpp_machine:-unknown}" >&2; exit 1;

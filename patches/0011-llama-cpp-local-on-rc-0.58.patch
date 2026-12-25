@@ -1,0 +1,121 @@
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -2074,7 +2074,11 @@
+             }
+         }
+ 
+-        is_mem_shared = llama_get_ctx_other(ctx_dft) == ctx_tgt;
++        // BigMoeOnEdge-Snap: a qwen4exp drafter file of its own also has ctx_other set (it borrows the target's
++        // embeddings), but only gemma4-assistant shares the target's KV.
++        char arch[64] = {0};
++        llama_model_meta_val_str(llama_get_model(ctx_dft), "general.architecture", arch, sizeof(arch));
++        is_mem_shared = llama_get_ctx_other(ctx_dft) == ctx_tgt && std::strcmp(arch, "gemma4-assistant") == 0;
+         chain_heads   = n_mtp_layers > 1 && !is_mem_shared;
+ 
+         llama_set_embeddings_nextn(ctx_tgt, true, /*masked*/ is_mem_shared);
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -533,6 +533,11 @@
+ 
+     LLAMA_API void llama_detach_threadpool(struct llama_context * ctx);
+ 
++    // BigMoeOnEdge Snap: process-global hook called before every graph compute, on the computing thread, with whether
++    // the graph is batched (more than one token, i.e. prompt / verify) or a single-token decode, its CPU thread count,
++    // and whether an attached threadpool computes it (false: ggml makes a pool for this graph). NULL clears it.
++    LLAMA_API void llama_set_graph_compute_hook(void (*hook)(bool batched, int n_threads, bool pooled));
++
+     typedef void (*llama_model_set_tensor_data_t)(struct ggml_tensor * tensor, void * userdata);
+ 
+     // Create a new model from GGUF metadata as well as a function to set the tensor data
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -1718,6 +1718,17 @@
+ void llama_context::detach_threadpool() {
+     LLAMA_LOG_DEBUG("%s: call\n", __func__);
+ 
++    // bmoe: the CPU backend keeps the pool it computed with last and pauses it on the next switch. A caller that
++    // frees its pools after detaching (to build new ones with other thread counts or cores) left it a dangling
++    // pointer: the next graph paused freed memory (hang or crash). Let go of it while it still exists.
++    if (backend_cpu != nullptr) {
++        auto * reg = ggml_backend_dev_backend_reg(ggml_backend_get_device(backend_cpu));
++        auto * set_threadpool_fn = (decltype(ggml_backend_cpu_set_threadpool) *) ggml_backend_reg_get_proc_address(reg, "ggml_backend_cpu_set_threadpool");
++        if (set_threadpool_fn) {
++            set_threadpool_fn(backend_cpu, nullptr);
++        }
++    }
++
+     this->threadpool       = nullptr;
+     this->threadpool_batch = nullptr;
+ }
+@@ -3531,11 +3542,22 @@
+             lctx->n_reallocs_same, lctx->n_reallocs_diff);
+ }
+ 
++// BigMoeOnEdge Snap: called before every graph compute with whether it is a batched (prompt) graph, so the app can
++// place this graph's CPU threads (created from the calling thread) on the cores chosen for decode or for prefill.
++static void (*g_graph_compute_hook)(bool batched, int n_threads, bool pooled) = nullptr;
++
++void llama_set_graph_compute_hook(void (*hook)(bool batched, int n_threads, bool pooled)) {
++    g_graph_compute_hook = hook;
++}
++
+ ggml_status llama_context::graph_compute(
+             ggml_cgraph * gf,
+                    bool   batched) {
+     int n_threads        = batched ? cparams.n_threads_batch : cparams.n_threads;
+     ggml_threadpool_t tp = batched ? threadpool_batch        : threadpool;
++    if (g_graph_compute_hook) {
++        g_graph_compute_hook(batched, n_threads, tp != nullptr && backend_cpu != nullptr);
++    }
+ 
+     decltype(ggml_threadpool_pause) * pause_fn = nullptr;
+ 
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2762,7 +2762,28 @@
+             }
+ 
+             htp_opnode node(opcode, n);
+-            GGML_ASSERT(htp_kparams_solve(sess, node));
++            if (!htp_kparams_solve(sess, node)) {
++                // BigMoeOnEdge-Snap: say which node it was before aborting (supports_op accepted it, the solve
++                // with the real tensors did not), so the log file names the op, its types and its shapes.
++                fprintf(stderr, "ggml-hex: kparams-solve failed for node '%s' op %s -> %s [%lld,%lld,%lld,%lld], vtcm %zu, n_hmx %u\n",
++                        n->name, ggml_op_desc(n), ggml_type_name(n->type),
++                        (long long) n->ne[0], (long long) n->ne[1], (long long) n->ne[2], (long long) n->ne[3],
++                        htp_session_vtcm_size(sess), htp_session_n_hmx(sess));
++                for (int si = 0; si < GGML_MAX_SRC; si++) {
++                    const ggml_tensor * t = n->src[si];
++                    if (!t) continue;
++                    fprintf(stderr, "ggml-hex:   src%d '%s' %s [%lld,%lld,%lld,%lld] op %s%s%s buffer %s%s flags 0x%x tiled %d will-tile %d\n",
++                            si, t->name, ggml_type_name(t->type),
++                            (long long) t->ne[0], (long long) t->ne[1], (long long) t->ne[2], (long long) t->ne[3],
++                            ggml_op_desc(t), t->view_src ? " view" : "", ggml_is_contiguous(t) ? "" : " non-contiguous",
++                            t->buffer ? ggml_backend_buffer_name(t->buffer) : "none",
++                            (t->buffer && ggml_backend_buft_is_host(t->buffer->buft)) ? " (host)" : "",
++                            htp_tensor_storage_flags(t), ggml_hexagon_tensor_is_tiled(t) ? 1 : 0,
++                            ggml_hexagon_tensor_will_tile(t) ? 1 : 0);
++                }
++                fflush(stderr);
++                GGML_ABORT("ggml-hex: graph-compute could not solve kernel params for %s\n", ggml_op_desc(n));
++            }
+             ggml_hexagon_graph_append_opnode(sess, nodes, std::move(node));
+         }
+ 
+--- a/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
++++ b/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
+@@ -3044,10 +3044,10 @@
+ 
+                 #pragma nounroll
+                 for (uint32_t r = 0; r < 16u; r += 2u) {
+-                    const HVX_Vector     o0a    = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti0[r + 0u], ta0[r + 0u]), vscale_hf));
+-                    const HVX_Vector     o1a    = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti1[r + 0u], ta1[r + 0u]), vscale_hf));
+-                    const HVX_Vector     o0b    = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti0[r + 1u], ta0[r + 1u]), vscale_hf));
+-                    const HVX_Vector     o1b    = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti1[r + 1u], ta1[r + 1u]), vscale_hf));
++                    const HVX_Vector     o0a    = Q6_Vhf_equals_Wqf32(Q6_Wqf32_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti0[r + 0u], ta0[r + 0u]), vscale_hf));
++                    const HVX_Vector     o1a    = Q6_Vhf_equals_Wqf32(Q6_Wqf32_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti1[r + 0u], ta1[r + 0u]), vscale_hf));
++                    const HVX_Vector     o0b    = Q6_Vhf_equals_Wqf32(Q6_Wqf32_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti0[r + 1u], ta0[r + 1u]), vscale_hf));
++                    const HVX_Vector     o1b    = Q6_Vhf_equals_Wqf32(Q6_Wqf32_vmpy_Vqf16Vhf(Q6_Vqf16_vadd_VhfVhf(ti1[r + 1u], ta1[r + 1u]), vscale_hf));
+                     const HVX_VectorPair dealta = Q6_W_vdeal_VVR(o1a, o0a, -2);
+                     const HVX_VectorPair dealtb = Q6_W_vdeal_VVR(o1b, o0b, -2);
+                     hvx_vmem(out0)              = Q6_V_lo_W(dealta);

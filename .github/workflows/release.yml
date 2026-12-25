@@ -50,6 +50,32 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ls -la out
 
+      # Notes written for this version (docs/release-notes/v<MAJOR.MM>.md on main), or one standard line.
+      - name: Release notes
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/release-notes/v$VERSION.md?ref=main" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/notes.md" 2>/dev/null || : > "$RUNNER_TEMP/notes.md"
+          LINE="NPU build of ${SHA::7} (Actions run $RUN_ID)."
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            printf '\n%s\n' "$LINE" >> "$RUNNER_TEMP/notes.md"
+          else
+            echo "$LINE Installs as an update over earlier Snap builds; in the app: Settings → App update." > "$RUNNER_TEMP/notes.md"
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
+      # Releases that are out already and have a notes file of their own (e.g. v8.17, the version to go back to): the
+      # file is the source, so a changed file changes the release page. The APK and the tag are not touched.
+      - name: Notes of earlier releases
+        run: |
+          for f in $(gh api "repos/$GITHUB_REPOSITORY/contents/docs/release-notes?ref=main" --jq '.[].name' 2>/dev/null); do
+            TAG="${f%.md}"
+            [ "$TAG" != "v$VERSION" ] || continue
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || continue
+            gh api "repos/$GITHUB_REPOSITORY/contents/docs/release-notes/$f?ref=main" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/old.md"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/old.md" >/dev/null \
+              && echo "Notes of $TAG updated" || echo "::warning::Notes of $TAG could not be updated"
+          done
+
       - name: Publish
         run: |
           TAG="v$VERSION"
@@ -69,7 +95,7 @@ jobs:
             # Created as a draft first and published in a second call, so a failed publish can be retried.
             gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$SHA" --draft \
               --title "BigMoeOnEdge² $VERSION" \
-              --notes "NPU build of ${SHA::7} (Actions run $RUN_ID). Installs as an update over earlier Snap builds; in the app: Settings → App update." \
+              --notes-file "$RUNNER_TEMP/notes.md" \
               2>"$RUNNER_TEMP/gh.err" || fail "Could not create the draft $TAG"
           fi
           for i in 1 2 3; do

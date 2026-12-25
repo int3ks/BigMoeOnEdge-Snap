@@ -111,6 +111,11 @@ void vm_release(void * p, size_t sz);
 // VirtualFree-able, and the host build never streams). The range must be page-aligned by the caller.
 void vm_drop_file_pages(void * p, size_t sz);
 
+// Hand the system's cache of one byte range of a FILE back, whole pages inside it only: clean pages are
+// dropped, a page any process still maps stays. Where a range has just been unmapped (vm_drop_file_pages)
+// this is what frees its pages now rather than when pressure finds them. A no-op without posix_fadvise.
+void drop_file_cache_range(const char * path, uint64_t offset, uint64_t size);
+
 // Drop the resident pages of an ANONYMOUS range someone else allocated and still owns, keeping the
 // range valid: the next touch maps a zero page instead of faulting. For memory whose contents moved
 // elsewhere but whose allocation cannot be freed from here (a llama.cpp buffer a tensor no longer

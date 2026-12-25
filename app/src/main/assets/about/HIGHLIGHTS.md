@@ -1,4 +1,7 @@
 December 2026
+• 8.18: new engine – llama.cpp of 19 December and the new Hexagon 2.0 NPU backend. If something does not work, go back to 8.17, the thoroughly tested version (GitHub → Releases → 8.17 says how).
+• 8.18: more free RAM with NPU prefill, with new chats at a large context and while loading big models.
+• 8.18: new models – MiniCPM5 MoE, Hy4 Flash, Inkling 2 Mini, Mistral NemoChonk.
 • Chat: finished tool calls under an answer (e.g. read_webpage) hide behind its stats; tap the stats to see them.
 • Chat: sending closes the on-screen keyboard so you can read more; tap the input to open it again.
 • Chat: the answer footer shows only one line; tap the stats to see all stats, the answer pager and run details. The links button sits inside the answer.

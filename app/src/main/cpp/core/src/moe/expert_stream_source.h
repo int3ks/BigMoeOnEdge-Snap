@@ -328,6 +328,15 @@ private:
 
     // LRU mode (cache on): per-(layer, projection) reserved buffers
     size_t cache_max_ = 0; // live budget in bytes: set_cache_budget(), and with a discardable cache follow_
+    // Where a bound expert tensor's bytes sat before init rebound it: its pages in the model's
+    // mapping, which nothing reads once the streamer serves the tensor (hand_back_mapped).
+    struct MappedExperts {
+        const char * addr = nullptr;
+        size_t size = 0;
+        int file_idx = 0;
+        uint64_t file_off = 0;
+    };
+    void hand_back_mapped(const std::vector<MappedExperts> & spans, const std::vector<std::string> & shard_paths);
     size_t page_ = 4096;
 
     // Every expert of every bound layer resident: the ceiling any budget is clamped to, and (under

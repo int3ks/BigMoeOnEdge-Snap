@@ -18,7 +18,13 @@ namespace bmoe::detail {
 // only `format` and `generation_prompt` (chat.h) — it leaves the PEG `parser` arena empty, so
 // `common_chat_parse` throws on the first token and reasoning markers leak into the answer.
 // The serialized grammar has to be loaded explicitly (this is what the upstream server does).
-common_chat_parser_params build_parse_params(const common_chat_params & cp);
+//
+// With `vocab`, the generation prompt is tokenized as well: a template's parser built with the
+// vocabulary matches its special markers (Gemma 4's `<|channel>`, Qwen's `<think>`) by token id, so text
+// without ids matches nothing there, the parse falls back to the raw stream and the turn header, the
+// reasoning and the tool calls leak into the answer. The output parsed after it has to carry its ids too
+// (`gen_in` in session.cpp). Needed since llama.cpp 2d5b3dd; upstream #774.
+common_chat_parser_params build_parse_params(const common_chat_params & cp, const llama_vocab * vocab = nullptr);
 
 // Warn exactly once that reasoning parsing failed and the raw stream is being shown instead.
 // Returning the raw text is the right degradation, but doing it silently is how #49 stayed

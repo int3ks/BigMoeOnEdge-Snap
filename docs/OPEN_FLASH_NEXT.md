@@ -18,8 +18,8 @@ turn is fine (478 / 156 tokens). Perf logs 2026-11-21 04:20, 04:26, 10:58, 11:10
 - dense-weights anon: only clean file pages are dropped after the copy.
 
 ## Next steps when it is picked up
-- First after moving to upstream's newer llama.cpp (upstream 29b52d3, 386 commits past ours);
-  upstream runs Flash-Next Q2_K fine (community benchmarks #460/#462).
+- **Try it again on 8.18:** the llama.cpp move this waited for is done (upstream 76559a2, later than the 29b52d3 on which
+  upstream runs Flash-Next Q2_K fine, community benchmarks #460/#462).
 - Suspect left: the expert cache under extreme pressure (4 GB cache for ~40 GB of experts; LFU,
   cold admission, cache brake). A diagnosis mode would compare first-token top-k with a freshly
   read expert set / checksums of loaded experts.

@@ -1,5 +1,7 @@
 #include "prefill_path.h"
 
+#include "compute_reservation.h"
+
 #include "../moe/router_hook.h"
 
 #include <cstdio>
@@ -100,6 +102,7 @@ bool PrefillPath::open(llama_context * ctx,
                        int n_layer_trunk,
                        std::string & err) {
     hook_ = &hook;
+    n_layer_trunk_ = n_layer_trunk;
     auto fail = [&](const std::string & what) {
         err = "prefill device " + cfg.device + what;
         return false;
@@ -185,7 +188,8 @@ bool PrefillPath::open_arena(const PrefillDeviceConfig & cfg,
                              std::string & err) {
     arena_ = std::make_unique<DeviceExpertArena>();
     std::string perr;
-    if (!arena_->init(devs_[0], arena_shards_, arena_layers_, cfg.load_threads, moe.o_direct, perr)) {
+    if (!arena_->init(devs_[0], arena_shards_, arena_layers_, cfg.load_threads, moe.o_direct, /*n_slots=*/2,
+                      /*on_demand=*/false, perr)) {
         err = "prefill device " + cfg.device + " expert arena: " + perr;
         return false;
     }
@@ -198,11 +202,23 @@ bool PrefillPath::open_arena(const PrefillDeviceConfig & cfg,
         err = "prefill device " + cfg.device + " dense arena: " + perr;
         return false;
     }
+    // The slots follow the graph's own order of layers, which the capture read: a model that runs a
+    // block more than once comes back to it. The MTP head's layer is no part of a device graph.
+    {
+        std::vector<int> layers, blocks;
+        for (const int il : hook_->layer_order()) {
+            if (il >= n_layer_trunk_) continue;
+            layers.push_back(il);
+            blocks.push_back(hook_->layer_block(il));
+        }
+        arena_->set_graph_order(layers, blocks);
+    }
     if (arena_->has_dense())
         std::fprintf(stderr,
-                     "bmoe: prefill-device dense arena: layer weights through 2 slots, %.1f MiB; %d converted "
-                     "to a type the device takes (%.1f MiB)\n",
-                     (double) arena_->dense_slot_bytes() / (1024.0 * 1024.0), arena_->dense_converted(),
+                     "bmoe: prefill-device dense arena: layer matrices through 2 slots, the rest held, %.1f MiB "
+                     "(%.1f held); %d converted to a type the device takes (%.1f MiB)\n",
+                     (double) arena_->dense_slot_bytes() / (1024.0 * 1024.0),
+                     (double) arena_->dense_resident_bytes() / (1024.0 * 1024.0), arena_->dense_converted(),
                      (double) arena_->dense_converted_bytes() / (1024.0 * 1024.0));
     std::fprintf(stderr, "bmoe: prefill-device expert arena: %d layers through 2 slots of %.1f MiB, %d loaders\n",
                  arena_->n_layers(), (double) arena_->slot_bytes() / 2.0 / (1024.0 * 1024.0), cfg.load_threads);
@@ -213,18 +229,19 @@ bool PrefillPath::open_arena(const PrefillDeviceConfig & cfg,
 // CPU — a prefill this session will never run there. At a wide ubatch that reservation is gigabytes
 // of RAM the expert cache does not get (measured 2.2 GB at 2048 on a 35B-A3B, while the device's own
 // graph needed 136 MB at 1024). So reserve again, with the weights where a wide graph will actually
-// find them: toggling a context flag is the public way to have llama.cpp redo its reservation at the
-// next decode, and one device-placed decode is that decode. The CPU keeps only what its own graphs
-// (decode, a short tail) need, grown on demand from there.
+// find them: request_compute_reservation has llama.cpp redo its reservation at the next decode, and
+// one device-placed decode is that decode. The CPU keeps only what its own graphs (decode, a short
+// tail) need, grown on demand from there. The filler stays in the cells it wrote, which are freed:
+// the first prompt passes over them as over any free cell (Session::Impl::clear_memory). Zeroing
+// them would fault the whole state in at load, the moved copy and the buffers llama.cpp first
+// allocated, whose pages init_state has just handed back.
 bool PrefillPath::reserve_on_device(llama_context * ctx, const llama_vocab * vocab, int n_tokens) {
-    llama_set_causal_attn(ctx, false);
-    llama_set_causal_attn(ctx, true);
+    request_compute_reservation(ctx);
     std::vector<llama_token> toks((size_t) n_tokens, filler_token(vocab));
     place(true);
     const int rc = decode(ctx, llama_batch_get_one(toks.data(), n_tokens));
     place(false);
-    llama_memory_clear(llama_get_memory(ctx), true);
-    clear_state();
+    llama_memory_clear(llama_get_memory(ctx), /*data=*/false);
     return rc == 0;
 }
 
@@ -257,10 +274,6 @@ int PrefillPath::decode(llama_context * ctx, const llama_batch & b) {
         if (rc == 0 && arena_->failed()) rc = -1;
     }
     return rc;
-}
-
-void PrefillPath::clear_state() {
-    if (dev_) dev_->clear_state();
 }
 
 } // namespace bmoe::detail

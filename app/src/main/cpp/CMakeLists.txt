@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 
-project("onedge-engine" VERSION 0.28.1 LANGUAGES C CXX)
+project("onedge-engine" VERSION 0.28.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,17 +57,19 @@ set(BMOE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 
 # CPU features for arm64. Conservative default that every phone since ~2018 runs. Newer SoCs
 # (Snapdragon 8 Gen 1+, Dimensity 9000+, Tensor G3+) also have i8mm; to use it build with
-#   pass -DBMOE_ARM_ARCH=armv8.2-a+dotprod+fp16+i8mm (externalNativeBuild.cmake.arguments) or edit BMOE_ARM_ARCH to "armv8.2-a+dotprod+fp16+i8mm".
+#   pass -DBMOE_ARM_ARCH=armv8.2-a+dotprod+fp16+i8mm (externalNativeBuild.cmake.arguments). The NPU APK carries both:
+#   scripts/build-hexagon-onedge-engine.sh builds the engine a second time with i8mm as libonedge-engine-i8mm.so
+#   (BMOE_ENGINE_NAME), and the app loads the one the CPU can run (EngineNativeBridge.kt, loadEngineLibrary).
 set(BMOE_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "-march value for arm64-v8a")
 if(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     set(GGML_CPU_ARM_ARCH "${BMOE_ARM_ARCH}" CACHE STRING "" FORCE)
 endif()
 
 # ---- llama.cpp (vendored snapshot) -------------------------------------------------------------
-# third_party/llama.cpp is Helldez/llama.cpp bmoe/expert-ready-hook-0411 (7ac98f4: upstream v0.9.0 of 2026-11-04, the
-# revision BigMoeOnEdge 0.40.1 uses): it carries the expert-ready hook, qwen4exp, Flint and the newer Hexagon
-# kernels. The few local changes on top are recorded in patches/0007-llama-cpp-local-on-0411.patch; docs, tests and
-# examples are left out of the tree.
+# third_party/llama.cpp is Helldez/llama.cpp bmoe/rc-0.58.0-bump (2cde998: upstream 76559a2 of 2026-12-19 plus the
+# fork's eight commits, the revision BigMoeOnEdge 0.58/0.59 pins): the expert-ready hook, Hexagon 2.0 with the
+# weight-write and fused-output fixes a streamed prefill needs, Qwen4. The few local changes on top are recorded in
+# patches/0011-llama-cpp-local-on-rc-0.58.patch; docs, tests and examples are left out of the tree.
 # core/CMakeLists.txt detects the hook in ggml-cpu.h and defines BMOE_HAVE_EXPERT_READY_HOOK.
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/llama.cpp/CMakeLists.txt")
     message(FATAL_ERROR "third_party/llama.cpp is missing. See README.md (Native build).")
@@ -93,6 +95,8 @@ endif()
 
 # ---- JNI library --------------------------------------------------------------------------------
 add_library(onedge-engine SHARED native-bridge.cpp)
+set(BMOE_ENGINE_NAME "onedge-engine" CACHE STRING "File name (without lib/.so) of the JNI library")
+set_target_properties(onedge-engine PROPERTIES OUTPUT_NAME "${BMOE_ENGINE_NAME}")
 
 if(BMOE_HEXAGON_ENABLED)
     target_compile_definitions(bmoe_core PUBLIC BMOE_HAVE_HEXAGON=1)

@@ -12,6 +12,9 @@ OUT="${OUT:-$ROOT/build-hexagon-onedge}"
 # Without this cache variable, the SDK's hexagon_fun.cmake gets empty string arguments.
 PREBUILT_LIB_DIR="${PREBUILT_LIB_DIR:-android_aarch64}"
 CPU_ARCH="${CPU_ARCH:-armv8.2-a+dotprod+fp16}"
+# The engine is built twice: for every arm64 phone, and with the int8 matrix kernels (i8mm, Snapdragon 8 Gen 1 and
+# later) as libonedge-engine-i8mm.so. The app loads the one the CPU can run (EngineNativeBridge.kt).
+CPU_ARCH_I8MM="${CPU_ARCH_I8MM:-armv8.2-a+dotprod+fp16+i8mm}"
 BUILD_JOBS="${BMOE_BUILD_JOBS:-2}"
 
 # Always use a fresh build tree: a stale CMakeCache can preserve an empty/wrong SDK selector,
@@ -27,11 +30,11 @@ JNI="$ROOT/app/src/main/jniLibs/arm64-v8a"
 DSP_ASSETS="$ROOT/app/src/main/assets/hexagon"
 mkdir -p "$JNI" "$DSP_ASSETS"
 # Invalidate known outputs before configure so a failed build cannot leave an apparently valid old APK payload.
-rm -f "$JNI/libonedge-engine.so" "$JNI/libc++_shared.so" \
+rm -f "$JNI/libonedge-engine.so" "$JNI/libonedge-engine-i8mm.so" "$JNI/libc++_shared.so" \
     "$JNI/libggml-htp-v73.so" "$JNI/libggml-htp-v75.so" \
     "$JNI/libggml-htp-v79.so" "$JNI/libggml-htp-v81.so" \
     "$DSP_ASSETS/libggml-htp-v73.so" "$DSP_ASSETS/libggml-htp-v75.so" \
-    "$DSP_ASSETS/libggml-htp-v79.so" "$DSP_ASSETS/libggml-htp-v81.so"
+    "$DSP_ASSETS/libggml-htp-v79.so" "$DSP_ASSETS/libggml-htp-v81.so" "$DSP_ASSETS/libggml-htp-v85.so"
 
 # Clear staged outputs even if the SDK environment is misconfigured, so stale binaries cannot be
 # reused after a failed invocation.
@@ -60,29 +63,36 @@ elif [[ -n "${BMOE_CCACHE:-}" ]]; then
     echo "ccache: $BMOE_CCACHE does not run in this image; building without it"
 fi
 
-cmake -S "$ROOT/app/src/main/cpp" -B "$OUT" \
-  -G Ninja \
-  ${LAUNCHER[@]+"${LAUNCHER[@]}"} \
-  -DCMAKE_TOOLCHAIN_FILE="$NDK_ROOT/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_C_FLAGS="-D_GNU_SOURCE" \
-  -DCMAKE_CXX_FLAGS="-D_GNU_SOURCE" \
-  -DBMOE_ENABLE_HEXAGON=ON \
-  -DBMOE_ENABLE_MULTIMODAL=ON \
-  -DBMOE_BUILD_TESTS=OFF \
-  -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_OPENCL=OFF -DGGML_LLAMAFILE=OFF \
-  -DGGML_CPU_ARM_ARCH="$CPU_ARCH" \
-  -DHEXAGON_SDK_ROOT="$SDK_ROOT" \
-  -DHEXAGON_TOOLS_ROOT="$TOOLS_ROOT" \
-  -DPREBUILT_LIB_DIR="$PREBUILT_LIB_DIR" \
-  -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
+configure() { # <cpu arch> <library name>
+    cmake -S "$ROOT/app/src/main/cpp" -B "$OUT" \
+      -G Ninja \
+      ${LAUNCHER[@]+"${LAUNCHER[@]}"} \
+      -DCMAKE_TOOLCHAIN_FILE="$NDK_ROOT/build/cmake/android.toolchain.cmake" \
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_FLAGS="-D_GNU_SOURCE" \
+      -DCMAKE_CXX_FLAGS="-D_GNU_SOURCE" \
+      -DBMOE_ENABLE_HEXAGON=ON \
+      -DBMOE_ENABLE_MULTIMODAL=ON \
+      -DBMOE_BUILD_TESTS=OFF \
+      -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_OPENCL=OFF -DGGML_LLAMAFILE=OFF \
+      -DBMOE_ARM_ARCH="$1" -DBMOE_ENGINE_NAME="$2" \
+      -DHEXAGON_SDK_ROOT="$SDK_ROOT" \
+      -DHEXAGON_TOOLS_ROOT="$TOOLS_ROOT" \
+      -DPREBUILT_LIB_DIR="$PREBUILT_LIB_DIR" \
+      -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
+}
+configure "$CPU_ARCH" onedge-engine
 
 # Build the real JNI engine and every DSP generation supported by upstream 0.28.
 cmake --build "$OUT" --target onedge-engine -j "$BUILD_JOBS"
-for v in v73 v75 v79 v81; do
+for v in v73 v75 v79 v81 v85; do
     cmake --build "$OUT" --target "htp-$v" -j "$BUILD_JOBS"
 done
+
+# The second engine: only ggml's CPU kernels depend on the CPU target, everything else is reused from the first pass.
+configure "$CPU_ARCH_I8MM" onedge-engine-i8mm
+cmake --build "$OUT" --target onedge-engine -j "$BUILD_JOBS"
 
 # Preserve unrelated ABI libraries. The old known outputs were invalidated before configure.
 # DSP skeletons do not belong in jniLibs because their ELF machine is Hexagon, not AArch64.
@@ -95,7 +105,8 @@ find_one() {
 }
 
 cp "$(find_one libonedge-engine.so)" "$JNI/libonedge-engine.so"
-for v in v73 v75 v79 v81; do
+cp "$(find_one libonedge-engine-i8mm.so)" "$JNI/libonedge-engine-i8mm.so"
+for v in v73 v75 v79 v81 v85; do
     cp "$(find_one "libggml-htp-$v.so")" "$DSP_ASSETS/libggml-htp-$v.so"
 done
 cp "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI/"
