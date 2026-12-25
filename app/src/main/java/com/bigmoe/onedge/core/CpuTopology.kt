@@ -29,19 +29,23 @@ object CpuTopology {
         runCatching { File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrDefault(0L)
     }
 
+    /**
+     * [cores] from the slowest to the fastest; equal cores: the highest number first. Where Android does not let the
+     * app read the frequencies ([freq] all 0) the number decides: phones number their fast cores last.
+     */
+    private fun slowestFirst(cores: List<Int>, freq: List<Long>): List<Int> =
+        if (freq.none { it > 0L }) cores.sorted()
+        else cores.sortedWith(compareBy<Int> { freq.getOrElse(it) { 0L } }.thenByDescending { it })
+
     /** The cores in [allowed] (0 = all), fastest first; equal cores in their numbering order. */
-    fun fastestFirst(allowed: Long): List<Int> {
-        val freq = maxFreqKhz()
-        return (0 until coreCount).filter { allowed == 0L || (allowed shr it) and 1L == 1L }
-            .sortedWith(compareByDescending<Int> { freq.getOrElse(it) { 0L } }.thenBy { it })
-    }
+    fun fastestFirst(allowed: Long, freq: List<Long> = maxFreqKhz()): List<Int> =
+        slowestFirst((0 until coreCount).filter { allowed == 0L || (allowed shr it) and 1L == 1L }, freq).reversed()
 
     /**
-     * The core of [mask] to give up when the device throttles: the fastest one. The prime cores turn the most power
-     * into heat per unit of work, and the slower cores keep decoding at a steady speed. Equal cores: the highest
-     * number first. -1 for an empty mask.
+     * The core of [mask] to give up first when the device throttles: the slowest one, so the prime cores keep decoding
+     * (8.19 gave those up first: two performance cores alone decoded slower and the device got no cooler).
+     * -1 for an empty mask.
      */
-    fun hottest(mask: Long, freq: List<Long> = maxFreqKhz()): Int =
-        (0 until 64).filter { (mask shr it) and 1L == 1L }
-            .maxWithOrNull(compareBy<Int> { freq.getOrElse(it) { 0L } }.thenBy { it }) ?: -1
+    fun firstToGo(mask: Long, freq: List<Long> = maxFreqKhz()): Int =
+        slowestFirst((0 until 64).filter { (mask shr it) and 1L == 1L }, freq).firstOrNull() ?: -1
 }

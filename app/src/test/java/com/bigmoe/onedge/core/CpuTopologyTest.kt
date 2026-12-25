@@ -21,16 +21,20 @@ class CpuTopologyTest {
     private val freq = List(6) { 3_500_000L } + List(2) { 4_400_000L }
 
     @Test
-    fun heatTakesThePrimeCoresFirst() {
-        var mask = 0b11010101L // cores 0, 2, 4, 6, 7
-        val gone = List(3) { CpuTopology.hottest(mask, freq).also { mask = mask and (1L shl it).inv() } }
-        assertEquals(listOf(7, 6, 4), gone)
-        assertEquals(0b101L, mask)
+    fun heatTakesTheSlowestCoresFirstAndLeavesThePrimeCores() {
+        var mask = 0b11001101L // cores 0, 2, 3, 6, 7
+        val gone = List(3) { CpuTopology.firstToGo(mask, freq).also { mask = mask and (1L shl it).inv() } }
+        assertEquals(listOf(3, 2, 0), gone)
+        assertEquals(0b11000000L, mask)
     }
 
     @Test
-    fun unreadableFrequenciesStillTakeTheHighestCore() {
-        assertEquals(7, CpuTopology.hottest(0b11000011L, List(8) { 0L }))
-        assertEquals(-1, CpuTopology.hottest(0L, freq))
+    fun unreadableFrequenciesGoByTheCoreNumber() {
+        assertEquals(0, CpuTopology.firstToGo(0b11001101L, List(8) { 0L }))
+    }
+
+    @Test
+    fun noCoreToGiveUpInAnEmptyMask() {
+        assertEquals(-1, CpuTopology.firstToGo(0L, freq))
     }
 }

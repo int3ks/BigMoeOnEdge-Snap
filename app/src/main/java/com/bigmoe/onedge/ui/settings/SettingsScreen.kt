@@ -430,7 +430,7 @@ private fun SettingsContent(
             )
             SwitchRow(
                 "Auto: CPU cores by throttling",
-                "Decode only, no reload, also in the middle of an answer (the engine switches between two tokens). The decode cores chosen above are the MINIMUM: a model opens with them and Auto adds cores on top. It follows Android's own throttling signals: the thermal headroom (100 % = the device throttles hard) and the thermal status. While the headroom is below 90 % and the throttle step is at most 1 (light), one more core, the fastest one not in use, is added; the decode speed over the next about 100 tokens decides: slower than before, it is taken back and Auto waits 5 minutes before the next try. From 95 % headroom an added core goes again. When the device really throttles (above the accepted throttle step below: by default status moderate or worse, or Honor's own step 3), the added cores go first and Auto waits 5 minutes before adding again; if it still throttles, Auto goes below the chosen cores (never below 2), the prime cores first because they make the most heat; they come back when it stops. The title bar shows the headroom (\"heat\") and the cores in use.",
+                "Decode only, no reload, also in the middle of an answer (the engine switches between two tokens). The decode cores chosen above are the MINIMUM: a model opens with them and Auto adds cores on top. It follows Android's own throttling signals: the thermal headroom (100 % = the device throttles hard) and the thermal status. While the headroom is below 90 % and the throttle step is at most 1 (light), one more core, the fastest one not in use, is added; the decode speed over the next about 100 tokens decides: slower than before, it is taken back and Auto waits 5 minutes before the next try. From 95 % headroom an added core goes again. When the device really throttles (above the accepted throttle step below: by default status moderate or worse, or Honor's own step 3), the added cores go first and Auto waits 5 minutes before adding again; if it still throttles, Auto goes below the chosen cores, the slowest first and never below the smallest number set below; they come back when it stops. The title bar shows the headroom (\"heat\") and the cores in use.",
                 settings.autoCores
             ) { viewModel.updateAutoCores(it) }
             if (settings.autoCores) {
@@ -440,6 +440,14 @@ private fun SettingsContent(
                     settings.autoCoresMaxStatus
                 ) { viewModel.updateAutoCoresMaxStatus(it) }
                 Hint("Up to this throttle step (the number in the title bar) Auto keeps the chosen cores; only above it does it go below them. Above 1, Auto also adds cores below this step (at 2: while the step is 0 or 1) and ignores the heat percentage: whether an added core stays is decided by the measured speed alone. 1 is the careful default. Higher steps give more speed on a hot device, and Android still protects the device itself. On Honor devices their own step counts the same way, shifted by one (default 3).")
+                com.bigmoe.onedge.ui.common.Tip("How many decode cores stay at least when the device throttles") {
+                    ChoiceSetting(
+                        "Auto: fewest cores when hot",
+                        EngineSettings.AUTO_CORES_MIN.filter { it <= maxOf(2, com.bigmoe.onedge.core.CpuTopology.coreCount) }.map { it to "$it cores" },
+                        settings.autoCoresMin
+                    ) { viewModel.updateAutoCoresMin(it) }
+                }
+                Hint("However long the device throttles, Auto leaves at least this many decode cores, the fastest ones of your choice. More cores keep more speed on a hot device. With as many as chosen above, Auto never goes below your choice. Applies at once, also in the middle of an answer.")
             }
             ChoiceSetting(
                 "Batch width (ubatch)",

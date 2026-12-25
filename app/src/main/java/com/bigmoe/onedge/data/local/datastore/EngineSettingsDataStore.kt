@@ -143,6 +143,8 @@ data class EngineSettings(
     val autoCores: Boolean = false,
     /** Auto cores: highest Android thermal status (1 light … 4 critical) accepted before cores go below the chosen ones. */
     val autoCoresMaxStatus: Int = 1,
+    /** Auto cores: fewest decode cores throttling leaves (see [AUTO_CORES_MIN] for the range). */
+    val autoCoresMin: Int = 2,
     val cacheGrowStepMb: Int = 100,
     val cacheGrowEverySec: Int = 4,
     val cacheGrowHeadroomMb: Int = 300,
@@ -347,6 +349,11 @@ data class EngineSettings(
         decisionPrefixCache = decisionPrefixCache,
         forceCache = forceCache
     )
+
+    companion object {
+        /** Choices for [autoCoresMin]. */
+        val AUTO_CORES_MIN = 2..8
+    }
 }
 
 const val DEFAULT_TOOL_RESULT_CHARS = 3500
@@ -410,6 +417,7 @@ class EngineSettingsDataStore(private val context: Context) {
         val CACHE_GROW_STEP_MB = intPreferencesKey("cache_grow_step_mb")
         val AUTO_CORES = booleanPreferencesKey("auto_cores")
         val AUTO_CORES_MAX_STATUS = intPreferencesKey("auto_cores_max_status")
+        val AUTO_CORES_MIN = intPreferencesKey("auto_cores_min")
         val CACHE_GROW_EVERY_SEC = intPreferencesKey("cache_grow_every_sec")
         val CACHE_GROW_HEADROOM_MB = intPreferencesKey("cache_grow_headroom_mb")
         val CACHE_SHRINK_MIN_MB = intPreferencesKey("cache_shrink_min_mb")
@@ -523,6 +531,7 @@ class EngineSettingsDataStore(private val context: Context) {
             cacheGrowStepMb = p[Keys.CACHE_GROW_STEP_MB] ?: d.cacheGrowStepMb,
             autoCores = p[Keys.AUTO_CORES] ?: d.autoCores,
             autoCoresMaxStatus = (p[Keys.AUTO_CORES_MAX_STATUS] ?: d.autoCoresMaxStatus).coerceIn(1, 4),
+            autoCoresMin = (p[Keys.AUTO_CORES_MIN] ?: d.autoCoresMin).coerceIn(EngineSettings.AUTO_CORES_MIN),
             cacheGrowEverySec = p[Keys.CACHE_GROW_EVERY_SEC] ?: d.cacheGrowEverySec,
             cacheGrowHeadroomMb = p[Keys.CACHE_GROW_HEADROOM_MB] ?: d.cacheGrowHeadroomMb,
             cacheShrinkMinMb = p[Keys.CACHE_SHRINK_MIN_MB] ?: d.cacheShrinkMinMb,
@@ -705,6 +714,7 @@ class EngineSettingsDataStore(private val context: Context) {
     suspend fun updateCacheFloorMb(v: Int) = set(Keys.CACHE_FLOOR_MB, v.coerceAtLeast(0))
     suspend fun updateAutoCores(v: Boolean) = set(Keys.AUTO_CORES, v)
     suspend fun updateAutoCoresMaxStatus(v: Int) = set(Keys.AUTO_CORES_MAX_STATUS, v.coerceIn(1, 4))
+    suspend fun updateAutoCoresMin(v: Int) = set(Keys.AUTO_CORES_MIN, v.coerceIn(EngineSettings.AUTO_CORES_MIN))
     suspend fun updateCacheGrowStepMb(v: Int) = set(Keys.CACHE_GROW_STEP_MB, v.coerceIn(16, 2000))
     suspend fun updateCacheGrowEverySec(v: Int) = set(Keys.CACHE_GROW_EVERY_SEC, v.coerceIn(2, 120))
     suspend fun updateCacheGrowHeadroomMb(v: Int) = set(Keys.CACHE_GROW_HEADROOM_MB, v.coerceIn(0, 4000))

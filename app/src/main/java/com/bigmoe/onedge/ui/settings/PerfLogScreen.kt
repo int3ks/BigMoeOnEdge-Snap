@@ -287,7 +287,7 @@ private fun ExportDialog(
                         Checkbox(checked = includeLogs, onCheckedChange = { includeLogs = it })
                         Text(
                             "Include the log file: ${logs.size} file(s) of this period " +
-                                "(${String.format(Locale.US, "%.1f", mb)} MB), the end of each (up to $LOG_TAIL_KB KB). " +
+                                "(${String.format(Locale.US, "%.1f", mb)} MB), the start and the end of each (up to ${LOG_HEAD_KB + LOG_TAIL_KB} KB). " +
                                 "Logs can contain parts of your prompts.",
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -367,7 +367,8 @@ private fun AskDialog(models: List<ModelFile>, about: String?, onDismiss: () -> 
     )
 }
 
-private const val LOG_TAIL_KB = 300L
+private const val LOG_HEAD_KB = 60
+private const val LOG_TAIL_KB = 240
 
 private suspend fun exportReport(
     context: Context,
@@ -381,10 +382,10 @@ private suspend fun exportReport(
         append(SettingsAdvice.exportIntro(settings)).append("\n\n").append(report)
         append("\n\n## All entries (CSV)\n```csv\n").append(PerfAnalyzer.csv(events)).append("```\n")
         if (logs.isNotEmpty()) {
-            append("\n## Log files (engine and llama.cpp; the end of each file)\n")
+            append("\n## Log files (engine and llama.cpp; the start and the end of each file)\n")
             withContext(Dispatchers.IO) {
                 logs.forEach { f ->
-                    append("\n### ${f.name}\n```\n").append(com.bigmoe.onedge.core.LogFiles.tail(f, LOG_TAIL_KB * 1024)).append("\n```\n")
+                    append("\n### ${f.name}\n```\n").append(com.bigmoe.onedge.core.LogFiles.excerpt(f, LOG_HEAD_KB * 1024, LOG_TAIL_KB * 1024)).append("\n```\n")
                 }
             }
         }

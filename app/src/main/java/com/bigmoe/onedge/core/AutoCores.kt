@@ -24,7 +24,7 @@ import org.json.JSONObject
  * Settings.System "ThermalTempLevel", from 3 + accepted - 1).
  * With an accepted step above 1, cores are also ADDED below that step (status up to accepted - 1, at least LIGHT), and
  * the headroom no longer gates adding or taking away: the speed windows and the device's own throttling decide takes cores below the chosen
- * ones (never below [MIN_CORES], the prime cores first); they come back as soon as it stops. With added cores in use, throttling first only
+ * ones (the slowest first, never below EngineSettings.autoCoresMin); they come back as soon as it stops. With added cores in use, throttling first only
  * takes those away (and blocks adding for [BLOCK_AFTER_SLOWER_MS]); if it goes on, Auto goes below the chosen ones.
  *
  * Signals, the same on every device (no temperatures): PowerManager.getThermalHeadroom(0), where 1.0 means the device
@@ -47,7 +47,6 @@ object AutoCores {
     private const val POLL_MS = 2000L
     private const val HONOR_WARM = 2
     private const val HONOR_THROTTLING = 3
-    private const val MIN_CORES = 2
     private const val ADD_PAUSE_MS = 15_000L
     private const val HEAT_STEP_MS = 20_000L
     private const val BLOCK_AFTER_HEAT_MS = 60_000L
@@ -251,7 +250,8 @@ object AutoCores {
         val addMaxStatus = maxOf(STATUS_LIGHT, accepted - 1)
         val threads = java.lang.Long.bitCount(current)
         val freq by lazy { CpuTopology.maxFreqKhz() }
-        fun withoutHottest(mask: Long, of: Long = mask) = mask and (1L shl CpuTopology.hottest(of, freq)).inv()
+        fun shed(mask: Long, of: Long = mask) = mask and (1L shl CpuTopology.firstToGo(of, freq)).inv()
+        val minCores = tune.autoCoresMin.coerceIn(EngineSettings.AUTO_CORES_MIN)
         val extra = current and baseMask.inv()   // cores Auto added on top of the chosen ones
         val missing = baseMask and current.inv() // chosen cores throttling took away
         val heatStepDue = now - lastHeatStep >= HEAT_STEP_MS
@@ -259,22 +259,29 @@ object AutoCores {
         var heat = false
         val added = pendingAdd
         when {
+            missing != 0L && threads < minOf(minCores, java.lang.Long.bitCount(baseMask)) -> {
+                // The minimum was raised in Settings while cores were away: back up to it at once, the fastest first
+                while (java.lang.Long.bitCount(next) < minOf(minCores, java.lang.Long.bitCount(baseMask))) {
+                    next = next or (1L shl (CpuTopology.fastestFirst(baseMask and next.inv()).firstOrNull() ?: break))
+                }
+                pendingAdd = null
+            }
             throttling && extra != 0L -> {
                 // Throttling with added cores: back to the chosen ones first, and no new try for a while
                 next = current and extra.inv()
                 blockAddUntil = now + BLOCK_AFTER_SLOWER_MS
                 pendingAdd = null; heat = true
             }
-            throttling && threads > MIN_CORES && heatStepDue -> {
-                // Still throttling without added cores: shed two at once, below the chosen ones (never below
-                // MIN_CORES), the prime cores first: they make the most heat for their share of the work
-                repeat(minOf(2, threads - MIN_CORES)) { next = withoutHottest(next) }
+            throttling && threads > minCores && heatStepDue -> {
+                // Still throttling without added cores: shed two at once, below the chosen ones (never below the
+                // minimum in Settings), the slowest first
+                repeat(minOf(2, threads - minCores)) { next = shed(next) }
                 blockAddUntil = now + BLOCK_AFTER_HEAT_MS
                 pendingAdd = null; heat = true
             }
             warm && extra != 0L && heatStepDue -> {
                 // Close to throttling: an added core goes; the chosen ones stay
-                next = withoutHottest(current, of = extra)
+                next = shed(current, of = extra)
                 blockAddUntil = now + BLOCK_AFTER_HEAT_MS
                 pendingAdd = null; heat = true
             }

@@ -78,6 +78,7 @@ object PerfLog {
                         put("exitImportance", it.importance)
                         put("exitAt", it.at)
                         it.description?.let { d -> put("exitDescription", d.take(200)) }
+                        if (it.reason == "CRASH") LogFiles.javaCrashAt(it.at)?.let { trace -> put("javaCrash", trace) }
                     }
                 }, at = if (seen > 0) seen else System.currentTimeMillis())
             }

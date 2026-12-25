@@ -1,6 +1,7 @@
 December 2026
+• 8.21: Auto cores – set how many cores stay at least when the device gets hot; the slowest go first again.
+• 8.21: the performance log holds the stack trace of a crash.
 • 8.20: the model folder you used last is on top of the Models page, and the chat's model menu follows right after a load.
-• 8.19: Auto cores gives up the hot prime cores first when the device throttles.
 • 8.19: the performance log records the cores really used and ranks every engine version on its own.
 • 8.19: new format guide on the download page – which quant for quality, speed and the NPU.
 • 8.18: new engine – llama.cpp of 19 December and the new Hexagon 2.0 NPU backend. If something does not work, go back to 8.17, the thoroughly tested version (GitHub → Releases → 8.17 says how).

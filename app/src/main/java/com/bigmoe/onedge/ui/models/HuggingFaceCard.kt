@@ -75,12 +75,12 @@ private val HF_FORMATS = listOf("Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "Q4_K_XL", "
  * expert weight (htp_is_tiled_weight_type in ggml-hexagon/htp-repack.h): keep it in step when llama.cpp moves.
  */
 private val HF_LEGEND = listOf(
-    "IQ4_XS" to "4.25 bit · best start · smallest of the 4-bit formats: more experts fit the cache, the NPU has less to read · NPU yes since 8.18 (before, its experts ran on the CPU) · error 0.066",
+    "IQ4_XS" to "4.25 bit · best start · smallest of the 4-bit formats: more experts fit the cache, the NPU has less to read · NPU yes since 8.18 (before, its experts ran on the CPU) · error 0.066 · as fast as Q4_0 on an S25 Ultra: 6.0–6.2 t/s, 500 tokens read in 15–17 s",
     "IQ4_NL" to "4.5 bit · decode like Q4_0 · NPU yes · error 0.064 · Unsloth's UD-IQ4_NL is a mix whose experts are Q4_K, IQ4_XS and Q5_K",
     "Q4_K_S" to "~4.6 bit · NPU yes · error 0.063",
     "Q4_K_M" to "~4.85 bit · about 15 % more to read than IQ4_XS · NPU yes · error 0.059 · a good choice with plenty of RAM: UD-Q4_K_M reached 9.8 t/s on a 16 GB tablet with a fan",
     "Q4_K_L / Q4_K_XL" to "~5 bit · Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · NPU yes · error 0.053 (Q4_K_L) · a bit bigger, a bit better",
-    "Q4_0" to "4.5 bit · fastest measured on a 12 GB phone (S25 Ultra without a fan: 5.7–6.7 t/s, 500 tokens read in 15–17 s) · NPU yes · clearly the worst of the 4-bit formats: error 0.153, more than twice that of IQ4_XS at the same size",
+    "Q4_0" to "4.5 bit · S25 Ultra without a fan: 5.7–6.7 t/s, 500 tokens read in 15–17 s, no faster than IQ4_XS · NPU yes · clearly the worst of the 4-bit formats: error 0.153, more than twice that of IQ4_XS at the same size",
     "Q4_1" to "5.0 bit · 11 % more to read than Q4_0 · NPU yes · error 0.099",
     "Q5_K_M / Q6_K" to "5.7 / 6.6 bit · much bigger: more flash reads, fewer experts in the cache · NPU yes · error 0.038 / 0.031, near lossless",
     "Q5_0 / Q5_1" to "5.5 / 6 bit · NPU yes since 8.18 · slower on the CPU than Q5_K, rarely offered",

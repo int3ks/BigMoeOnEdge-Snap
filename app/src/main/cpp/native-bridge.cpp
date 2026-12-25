@@ -1343,6 +1343,8 @@ void log_file_write(const std::string & stamped) {
 
 void log_push_line(const std::string & line) {
     if (line.empty()) return;
+    // One line per graph input at every graph reservation: about nine tenths of a log, and of no use in it.
+    if (line.find("llama_graph_n_input_tensors: input tensor") != std::string::npos) return;
     timeval tv{};
     gettimeofday(&tv, nullptr);
     time_t sec = tv.tv_sec;

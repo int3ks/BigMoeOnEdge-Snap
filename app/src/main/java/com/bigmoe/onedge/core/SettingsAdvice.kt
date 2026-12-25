@@ -163,7 +163,8 @@ object SettingsAdvice {
         - Threads: one thread per CPU core chosen in Settings, separately for decode (decodeCores, logged as
           decodeThreads/decodeCores) and prefill (prefillCores). With Auto cores (autoCores = true) these are only the
           starting point: Auto adds cores on a cool device and takes cores away above the accepted throttle step
-          (autoCoresStep); coresMin/coresMean/coresEnd are the decode cores the answer really ran on (logged from 8.19
+          (autoCoresStep), the slowest first, down to the minimum in Settings (autoCoresMin, 2 before 8.21; 8.19 and 8.20
+          took the fastest first); coresMin/coresMean/coresEnd are the decode cores the answer really ran on (logged from 8.19
           on; before that, cores_busy well under decodeThreads on a hot device is the sign). cfg.nThreads/nThreadsBatch are the counts at
           load time. (The old "threadCount" settings are not used any more.)
         - Dense weights (denseWeights): MMAP (pageable, Android can drop and re-read them), WARMED, ANONYMOUS (copied
@@ -194,6 +195,7 @@ object SettingsAdvice {
           matched to the newest load of that model before it. idleSeconds = time from the last answer or load to the
           last moment the app was seen alive; exitReason/exitImportance = Android's record of the end (LOW_MEMORY,
           SIGNALED, CRASH_NATIVE, USER_REQUESTED …; importance 100 = foreground, 400 = cached in the background).
+          javaCrash = the stack trace of a Kotlin/Java crash (exitReason CRASH, from 8.21 on).
           A crash idle for more than 120 s or ended by the user is not counted against the settings.
         - load_failed: the error of a load that did not finish.
         - Every entry: app/appCode = the build that recorded it (older entries have none); engineVersion = the engine it

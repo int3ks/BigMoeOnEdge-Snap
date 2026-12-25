@@ -1318,6 +1318,7 @@ class ChatViewModel(
         private val heatStart = PerfLog.thermalNow()
         /** Accepted throttle step of Auto cores, null when Auto is off. */
         private val autoCoresStep = settings.autoCoresMaxStatus.takeIf { settings.autoCores }
+        private val autoCoresMin = settings.autoCoresMin
         // Threads follow the CPU cores chosen in Settings, live (not the load-time value in cfg).
         private val decodeMask = com.bigmoe.onedge.core.CpuTopology.effective(settings.cpuMask)
         private val prefillMask = com.bigmoe.onedge.core.CpuTopology.effective(settings.cpuMaskPrefill)
@@ -1386,7 +1387,7 @@ class ChatViewModel(
                     put("decodeCores", com.bigmoe.onedge.core.SettingsAdvice.coreList(decodeMask))
                     put("prefillCores", com.bigmoe.onedge.core.SettingsAdvice.coreList(prefillMask))
                     put("autoCores", autoCoresStep != null)
-                    autoCoresStep?.let { put("autoCoresStep", it) }
+                    autoCoresStep?.let { put("autoCoresStep", it); put("autoCoresMin", autoCoresMin) }
                     usedCores?.let {
                         put("coresMin", it.min)
                         put("coresMean", Math.round(it.mean * 100) / 100.0)

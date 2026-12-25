@@ -66,13 +66,41 @@ object LogFiles {
     }
 
     private const val CRASH_FILE = "last-crash.txt"
+    private const val CRASH_FILE_SHOWN = "last-crash-shown.txt"
+
+    /**
+     * The stack trace of the Java crash that ended the app at [atMs] (Android's time of the exit), shortened to the
+     * exceptions and the first frames of each, on one line; null when the last recorded crash is another one.
+     */
+    fun javaCrashAt(atMs: Long): String? = runCatching {
+        listOf(CRASH_FILE, CRASH_FILE_SHOWN).map { File(appContext.filesDir, it) }
+            .firstOrNull { it.isFile && kotlin.math.abs(it.lastModified() - atMs) < 60_000L }
+            ?.let { shortTrace(it.readText()) }
+    }.getOrNull()
+
+    internal fun shortTrace(trace: String): String {
+        val out = ArrayList<String>()
+        var frames = 0
+        for (line in trace.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }) {
+            if (line.startsWith("at ")) {
+                if (frames++ < TRACE_FRAMES) out.add(line)
+            } else if (!line.startsWith("...")) {
+                frames = 0
+                out.add(line)
+            }
+        }
+        return out.joinToString(" | ").take(TRACE_CHARS)
+    }
+    private const val TRACE_FRAMES = 10
+    private const val TRACE_CHARS = 3000
 
     /** The stack trace of the last Java crash, once (the file is removed after it was shown). */
     private fun lastJavaCrash(): String? = runCatching {
         val f = File(appContext.filesDir, CRASH_FILE)
         if (!f.isFile) return null
         val text = f.readText()
-        f.delete()
+        // Kept under another name: the performance log puts it into its crash entry (javaCrashAt).
+        f.renameTo(File(appContext.filesDir, CRASH_FILE_SHOWN))
         "=== last Java crash: " + text.trimEnd() + "\n=== end of crash ===\n"
     }.getOrNull()
 
@@ -116,18 +144,37 @@ object LogFiles {
         .filter { it.lastModified() >= sinceMs }
         .sortedBy { it.name }
 
-    /** The last [maxBytes] of [file] from a line start (the whole file when smaller). */
-    fun tail(file: File, maxBytes: Long): String = runCatching {
-        java.io.RandomAccessFile(file, "r").use { raf ->
-            val len = raf.length()
-            val start = (len - maxBytes).coerceAtLeast(0L)
-            raf.seek(start)
-            val bytes = ByteArray((len - start).toInt())
-            raf.readFully(bytes)
-            val text = String(bytes, Charsets.UTF_8)
-            if (start > 0) text.substringAfter('\n') else text
+    /** llama.cpp's list of every graph input, written at each graph reservation: most of a log, and of no use in it. */
+    internal fun isNoise(line: String): Boolean = "llama_graph_n_input_tensors: input tensor" in line
+
+    /**
+     * The start of [file] (its header says how the app ended before, with the stack trace of a crash, and how the model
+     * was loaded) and its end, about [headChars] and [tailChars] long, whole lines, without [isNoise] lines.
+     */
+    fun excerpt(file: File, headChars: Int, tailChars: Int): String =
+        runCatching { file.useLines { excerpt(it, headChars, tailChars) } }.getOrDefault("")
+
+    internal fun excerpt(lines: Sequence<String>, headChars: Int, tailChars: Int): String {
+        val head = StringBuilder()
+        val tail = ArrayDeque<String>()
+        var tailSize = 0
+        var left = 0
+        for (line in lines) {
+            if (isNoise(line)) continue
+            if (tail.isEmpty() && head.length + line.length < headChars) {
+                head.append(line).append('\n')
+                continue
+            }
+            tail.addLast(line)
+            tailSize += line.length + 1
+            while (tailSize > tailChars && tail.size > 1) {
+                tailSize -= tail.removeFirst().length + 1
+                left++
+            }
         }
-    }.getOrDefault("")
+        if (left > 0) head.append("[... ").append(left).append(" lines left out ...]\n")
+        return head.append(tail.joinToString("\n")).toString()
+    }
 
     private fun prune(dir: File) {
         val files = dir.listFiles { f -> f.isFile && f.name.startsWith("bigmoe-") && f.name.endsWith(".log") } ?: return

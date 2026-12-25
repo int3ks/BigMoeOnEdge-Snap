@@ -2,6 +2,10 @@
 
 ## Snap fork
 
+- **Auto cores: slowest cores first again, and the minimum is a setting** (8.21). 8.19 and 8.20 gave up the prime cores first when the device throttled. Measured on the S25 Ultra (Qwen4 IQ4_XS, same prompt, a minute apart): 4.2 t/s on the two performance cores left against 6.2 t/s with Auto off, and the headroom hardly moved. The slowest go first now, and "Auto: fewest cores when hot" (Settings, CPU; 2 to 8, default 2 as before) says how many stay; raising it takes effect at once. Where Android hides the core frequencies the core number decides (fast cores are numbered last). `AutoCores.kt`, `CpuTopology.kt`.
+- **Performance log: a crash entry carries its stack trace** (`javaCrash`), and an exported log file brings its start, not only its end: the header with the crash of the run before and the model load were cut off. llama.cpp's list of graph inputs, 87 % of an exported log, is no longer recorded. `LogFiles.kt`, `PerfLog.kt`, `native-bridge.cpp`.
+- **Format guide:** IQ4_XS measured on the S25 Ultra: as fast as Q4_0 in decode and prefill.
+
 - **Models page: the folder of the last used model is on top** (8.20). Since the subfolder cards (8.05) folders were sorted by name and stood below all loose models, whatever was used last. Folders and loose models now share one order by last use, a folder counting with its most recently loaded model; what was never loaded follows (loose models, then folders by name). `ui/models/ModelListOrder.kt`.
 - **The chat's model menu shows the new order right after a load**, not only after the Models page was opened (`ModelManager.uses`).
 

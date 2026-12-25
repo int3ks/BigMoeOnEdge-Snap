@@ -23,9 +23,12 @@ Moved out of CLAUDE.md to save tokens (state 2026-11-11).
   NPU's arithmetic. Still to measure: batch width 2048 on long prompts, UD-IQ4_XS on both devices, Mix-33G on the MagicPad.
 * **S25 Ultra, 8.18:** Q4_0 5.7–6.7 t/s; Mix-33G 4.6 t/s with half the expert cache (1.7 GB against 3.0–3.6 GB): RAM decides, the
   vec_dot kernels of Q4_0, IQ4_NL, IQ4_XS, Q4_K and Q5_K cost the same per weight (llvm-mca, Cortex-X4 model; IQ3_S 2.6x).
-* **Open: Java crash on the S25 Ultra, 8.18, 2026-12-25 20:04:15**, 0.1 s after a Q4_0 answer was saved. The stack trace is in
-  files/last-crash.txt (shown in the header of the next log file); not seen yet.
-* Auto cores after 8.19 (prime cores first): compare coresMean and decode t/s of hot answers with 8.18's cores_busy.
+* **Open: Java crash on the S25 Ultra, 8.18, 2026-12-25 20:04:15**, 0.1 s after a Q4_0 answer was saved; not seen again. Its
+  stack trace should be at the start of `bigmoe-20261225-223919.log` on the phone; the export of 8.21 brings it.
+* **Auto cores on the S25 Ultra** (8.19 log of 2026-12-25, IQ4_XS): 5 cores 6.0-6.2 t/s for up to 55 s at status 2-3, 2 cores
+  3.7-4.2 t/s. Open: how long 5 cores hold that speed, and cores 0-4 (no prime cores) with Auto off.
+* An answer during which the app went to the background: Android took over 2 GB from it, 3.4 t/s. Leave such answers out
+  (maxSwapMb and majflt_per_token are high).
 * KV snapshots: confirm on the device with MTP (draft context file) and with the NPU prefill (KV in the Hexagon host
   buffer); no setting for the 6 GB budget yet; a deleted chat's snapshot goes only when the budget pushes it out.
 * Model archive: the first fetch on the device (v0.6.80) was far too slow, cause open (drive, USB link, FUSE layer or
