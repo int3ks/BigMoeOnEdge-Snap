@@ -8,6 +8,7 @@ OPEN_IDEAS.md. These are the standing rules behind it.
   USB sticks, SSDs) is only an archive. Per model: copy to `/Models` or use in place. Network sources are deferred.
 - Auto cores gives up the slowest cores first when the device throttles (Tom, 2026-12-25; the other order was tried in
   8.19 and was slower). The fewest cores that stay are a setting.
+- A chat must never lock the user out: one that crashed the app opens as plain text next time.
 - Model lists are ordered by last use, everywhere. The folder of the last used model is on top of the Models page, above
   other folders and loose models.
 - One subfolder per model family (GGUF, MTP, vision, Engram, LoRA together); attachments are offered only from the

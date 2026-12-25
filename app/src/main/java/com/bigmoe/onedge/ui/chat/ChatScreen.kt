@@ -200,6 +200,18 @@ fun ChatScreen(
     var editedText by remember { mutableStateOf("") }
     LaunchedEffect(uiState.currentSession?.id) { editingMessage = null } // another chat: no edit carries over
 
+    // A chat that was on the screen when the app crashed opens as plain text (ChatCrashGuard). Noted before anything of
+    // the chat is drawn: a message that cannot be drawn ends the app right then.
+    val shownChatId = uiState.currentSession?.id
+    var plainView by remember(shownChatId) {
+        com.bigmoe.onedge.core.ChatCrashGuard.shown = shownChatId
+        mutableStateOf(shownChatId != null && com.bigmoe.onedge.core.ChatCrashGuard.isSuspect(shownChatId))
+    }
+    DisposableEffect(shownChatId) {
+        com.bigmoe.onedge.core.ChatCrashGuard.shown = shownChatId
+        onDispose { com.bigmoe.onedge.core.ChatCrashGuard.shown = null }
+    }
+
     // The live bubble shows while a response is in progress: reasoning-only counts too (a reasoning model
     // can think for a while before the first answer token), and so does a running tool.
     val showLiveBubble = uiState.isGeneratingHere
@@ -208,7 +220,7 @@ fun ChatScreen(
     // Build web-source associations once per message-list update. Doing indexOfFirst/subList
     // inside each lazy row made source discovery quadratic and repeated it during recomposition.
     // Tool rounds (calls without answer text and their results) fold into one line per run of actions.
-    val displayItems = remember(uiState.messages) { groupActions(uiState.messages) }
+    val displayItems = remember(uiState.messages, plainView) { if (plainView) emptyList() else groupActions(uiState.messages) }
     // Open/closed work blocks, per turn (the user message's id): the live block keeps its state once it is saved.
     val workExpanded = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     // Answer footer details (full stats, answer pager, run details), per turn: collapsed by default.
@@ -414,9 +426,21 @@ fun ChatScreen(
                     onAction = {}
                 )
             }
+            if (plainView) {
+                BannerRow(
+                    text = t("The app closed while this chat was open, so it is shown as plain text. You can read, copy, export and continue it."),
+                    action = t("Show normally"),
+                    onAction = {
+                        shownChatId?.let { com.bigmoe.onedge.core.ChatCrashGuard.clear(it) }
+                        plainView = false
+                    }
+                )
+            }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 if (uiState.messages.isEmpty() && !showLiveBubble) {
                     EmptyChatView(onSuggestionSelected = { prompt -> viewModel.sendMessage(prompt) })
+                } else if (plainView) {
+                    PlainChatView(uiState.messages, uiState.liveText.takeIf { showLiveBubble })
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().nestedScroll(stopFollowing)) {
                         items(items = displayItems, key = { it.key }) { item ->
@@ -1091,7 +1115,13 @@ sealed interface ChatDisplayItem {
         val actions: List<ChatMessageUiModel>,
         val tail: ChatMessageUiModel?
     ) : ChatDisplayItem {
-        override val key get() = "work_" + (carrier ?: actions.firstOrNull() ?: tail)?.id
+        /**
+         * A block that holds nothing but an answer's reasoning has a prefix of its own: when that answer has text and
+         * calls a tool, it also heads the next block, and a list with a key twice ends the app (8.14 to 8.21: the chat
+         * then closed the app every time it was opened).
+         */
+        override val key get() = if (carrier == null && actions.isEmpty()) "think_" + tail?.id
+            else "work_" + (carrier ?: actions.first()).id
     }
 }
 

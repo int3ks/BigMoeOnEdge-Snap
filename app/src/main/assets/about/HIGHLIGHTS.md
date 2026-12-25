@@ -1,5 +1,6 @@
 December 2026
-• 8.22: fixed two ways the app could close right after an answer; a shared log now starts with the last crash.
+• 8.22: fixed – a chat could close the app every time it was opened (an answer that thinks, writes and calls a tool at once). Such chats open again.
+• 8.22: a chat that crashed the app opens as plain text, so you can still read, export or continue it. A shared log starts with the last crash.
 • 8.21: Auto cores – set how many cores stay at least when the device gets hot; the slowest go first again.
 • 8.21: the performance log holds the stack trace of a crash.
 • 8.20: the model folder you used last is on top of the Models page, and the chat's model menu follows right after a load.

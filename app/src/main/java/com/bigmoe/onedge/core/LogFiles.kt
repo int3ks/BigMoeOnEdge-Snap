@@ -41,6 +41,7 @@ object LogFiles {
     fun init(context: Context, workspaceRoot: () -> File) {
         appContext = context.applicationContext
         this.workspaceRoot = workspaceRoot
+        ChatCrashGuard.init(appContext)
         installCrashHandler()
     }
 
@@ -52,6 +53,8 @@ object LogFiles {
     private fun installCrashHandler() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            // The chat view draws on the main thread; a crash elsewhere says nothing about the chat.
+            if (thread === android.os.Looper.getMainLooper().thread) ChatCrashGuard.crashed()
             runCatching {
                 val trace = android.util.Log.getStackTraceString(e)
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
