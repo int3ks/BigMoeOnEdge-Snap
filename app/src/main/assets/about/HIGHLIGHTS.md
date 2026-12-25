@@ -1,4 +1,5 @@
 December 2026
+• 8.20: the model folder you used last is on top of the Models page, and the chat's model menu follows right after a load.
 • 8.19: Auto cores gives up the hot prime cores first when the device throttles.
 • 8.19: the performance log records the cores really used and ranks every engine version on its own.
 • 8.19: new format guide on the download page – which quant for quality, speed and the NPU.

@@ -66,7 +66,9 @@ class ModelManagerTest {
             listOf(a, b, c, proj).forEach { m.registerExistingPath(it.path) }
             m.attachMmproj(a.path, proj.path)
             assertEquals(listOf("a-model.gguf", "b-model.gguf", "c-model.gguf", "mmproj-a.gguf"), m.listModels().map { it.name })
+            assertEquals(0, m.uses.value)
             m.markUsed(c.path); Thread.sleep(5); m.markUsed(b.path)
+            assertEquals(2, m.uses.value)
             assertEquals(listOf("b-model.gguf", "c-model.gguf", "a-model.gguf", "mmproj-a.gguf"), m.listModels().map { it.name })
 
             // The projector file is deleted: it leaves the list and the model's attachment is dropped.

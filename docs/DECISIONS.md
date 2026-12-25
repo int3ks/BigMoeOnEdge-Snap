@@ -6,6 +6,8 @@ OPEN_IDEAS.md. These are the standing rules behind it.
 ## Models and storage
 - No models in app-private storage. `/Models` holds tested, good models; external storage (several local sources:
   USB sticks, SSDs) is only an archive. Per model: copy to `/Models` or use in place. Network sources are deferred.
+- Model lists are ordered by last use, everywhere. The folder of the last used model is on top of the Models page, above
+  other folders and loose models.
 - One subfolder per model family (GGUF, MTP, vision, Engram, LoRA together); attachments are offered only from the
   same folder. Downloads ask for the target folder; filter by file type.
 - Loading can be cancelled. Memory estimates only warn, never block (he wants to experiment).

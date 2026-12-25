@@ -22,7 +22,9 @@ data class ModelFile(
     val name: String,
     val sizeBytes: Long,
     val inAppStorage: Boolean = true,
-    val displayNameOverride: String? = null
+    val displayNameOverride: String? = null,
+    /** When it was last loaded (ms since 1970), 0 = never; only filled by [ModelManager.listModels]. */
+    val lastUsed: Long = 0L
 ) {
     /** Split models are shown by their logical base/custom name, while [name] remains the real first-shard filename. */
     val displayName: String
@@ -277,11 +279,18 @@ class ModelManager(
         return if (loras) folder.toSet() else registeredPaths() + folder
     }
 
+    private val _uses = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Goes up each time [markUsed] has stored a use: a list shown somewhere has a new order then. */
+    val uses: kotlinx.coroutines.flow.StateFlow<Int> = _uses
+
     /** A model was loaded: it moves to the top of the list (most recently used first). */
-    suspend fun markUsed(modelPath: String) = withContext(io) {
-        val props = modelOptions()
-        props.setProperty(encodePath(canonicalPath(modelPath)) + USED_SUFFIX, System.currentTimeMillis().toString())
-        saveModelOptions(props)
+    suspend fun markUsed(modelPath: String) {
+        withContext(io) {
+            val props = modelOptions()
+            props.setProperty(encodePath(canonicalPath(modelPath)) + USED_SUFFIX, System.currentTimeMillis().toString())
+            saveModelOptions(props)
+        }
+        _uses.value++
     }
 
     private fun lastUsed(props: java.util.Properties, path: String): Long =
@@ -337,8 +346,8 @@ class ModelManager(
         val aliases = aliasesByPath()
         publishAliases(aliases)
         (internal + external).distinctBy { it.path }
-            .map { m -> aliases[m.path]?.let { m.copy(displayNameOverride = it) } ?: m }
-            .sortedWith(compareByDescending<ModelFile> { lastUsed(used, it.path) }.thenBy { it.name.lowercase() })
+            .map { m -> m.copy(displayNameOverride = aliases[m.path] ?: m.displayNameOverride, lastUsed = lastUsed(used, m.path)) }
+            .sortedWith(compareByDescending<ModelFile> { it.lastUsed }.thenBy { it.name.lowercase() })
     }
 
     /** Display names the user gave models: path -> alias. They only change how a model is shown, never the file. */

@@ -116,6 +116,17 @@ class ModelViewModel(
 
     init {
         refresh()
+        // A model that finished loading moves up at once, in the chat's model menu too (this view model lives as long
+        // as the app's window, and only the Models page refreshed it before).
+        viewModelScope.launch {
+            var seen = modelManager.uses.value
+            modelManager.uses.collect { n ->
+                if (n == seen) return@collect
+                seen = n
+                val list = modelManager.listModels()
+                _uiState.update { it.copy(models = list) }
+            }
+        }
         migrateAppStorage()
     }
 

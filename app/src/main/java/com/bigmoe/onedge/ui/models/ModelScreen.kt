@@ -527,19 +527,22 @@ fun ModelScreen(
                     actions = { FileButtons(model, ui, viewModel) { deleteAsk = it } }
                 )
                         }
-            items(listedModels.filter { subfolderOf(it.path) == null }, key = { it.path }) { model -> modelCard(model) }
             val auxAll = ui.drafts + ui.loras + projectors + ui.engrams
-            val folders = (listedModels.map { it.path } + auxAll.map { it.path }).mapNotNull { subfolderOf(it) }.distinct().sortedBy { it.lowercase() }
-            folders.forEach { folder ->
-                val folderModels = listedModels.filter { subfolderOf(it.path) == folder }
-                val folderAux = auxAll.filter { subfolderOf(it.path) == folder }.distinctBy { it.path }
-                val open = expandedFolders[folder] ?: folderModels.any { m -> engineModelPath(engine) == m.path }
-                item(key = "folder:$folder") {
-                    FolderHeader(folder, folderModels.size, folderAux.size, open) { expandedFolders[folder] = !open }
-                }
-                if (open) {
-                    items(folderModels, key = { it.path }) { model -> modelCard(model) }
-                    items(folderAux, key = { "aux:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+            modelListEntries(listedModels, auxAll.mapNotNull { subfolderOf(it.path) }) { subfolderOf(it.path) }.forEach { entry ->
+                when (entry) {
+                    is ModelListEntry.Loose -> item(key = entry.model.path) { modelCard(entry.model) }
+                    is ModelListEntry.Folder -> {
+                        val folder = entry.name
+                        val folderAux = auxAll.filter { subfolderOf(it.path) == folder }.distinctBy { it.path }
+                        val open = expandedFolders[folder] ?: entry.models.any { m -> engineModelPath(engine) == m.path }
+                        item(key = "folder:$folder") {
+                            FolderHeader(folder, entry.models.size, folderAux.size, open) { expandedFolders[folder] = !open }
+                        }
+                        if (open) {
+                            items(entry.models, key = { it.path }) { model -> modelCard(model) }
+                            items(folderAux, key = { "aux:${it.path}" }) { f -> AuxFileCard(f) { FileButtons(f, ui, viewModel) { deleteAsk = it } } }
+                        }
+                    }
                 }
             }
             // Auxiliary files below the models, each kind in its own list: attach them to a model in its card above.
