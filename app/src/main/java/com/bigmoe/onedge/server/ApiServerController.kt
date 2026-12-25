@@ -15,7 +15,8 @@ class ApiServerController(
     suspend fun setEnabled(enabled: Boolean) {
         if (enabled) ensureKey()
         settings.updateServerEnabled(enabled)
-        if (enabled) ApiServerService.start(context.applicationContext) else ApiServerService.stop(context.applicationContext)
+        // Switched off, the service sees the setting and ends itself (see GenerationForegroundService: no stopService).
+        if (enabled) ApiServerService.start(context.applicationContext)
     }
 
     /** Called at app start: brings the service back up if it was left enabled. */

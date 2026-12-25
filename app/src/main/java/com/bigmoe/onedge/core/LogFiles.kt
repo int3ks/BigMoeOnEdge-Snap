@@ -78,6 +78,16 @@ object LogFiles {
             ?.let { shortTrace(it.readText()) }
     }.getOrNull()
 
+    /** What a shared log starts with: app, device, how the app ended before, and the last Java crash (kept, not used up). */
+    fun shareHead(): String {
+        val crash = runCatching {
+            listOf(CRASH_FILE, CRASH_FILE_SHOWN).map { File(appContext.filesDir, it) }.filter { it.isFile }
+                .maxByOrNull { it.lastModified() }?.readText()
+        }.getOrNull()
+        return title() + "=== " + previousExit() + " ===\n" +
+            (crash?.let { "=== last Java crash: " + it.trimEnd() + "\n=== end of crash ===\n" } ?: "=== no Java crash recorded ===\n")
+    }
+
     internal fun shortTrace(trace: String): String {
         val out = ArrayList<String>()
         var frames = 0
@@ -181,18 +191,14 @@ object LogFiles {
         files.sortedByDescending { it.name }.drop(KEEP_FILES).forEach { runCatching { it.delete() } }
     }
 
-    private fun header(): String {
+    private fun title(): String {
         val version = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull()
-        val sb = StringBuilder()
-        sb.append("=== BigMoeOnEdge log, started ")
-            .append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
-            .append(", app ").append(version ?: "?")
-            .append(", ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
-            .append(", Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(") ===\n")
-        sb.append("=== ").append(previousExit()).append(" ===\n")
-        lastJavaCrash()?.let { sb.append(it) }
-        return sb.toString()
+        return "=== BigMoeOnEdge log, " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()) +
+            ", app ${version ?: "?"}, ${Build.MANUFACTURER} ${Build.MODEL}" +
+            ", Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ===\n"
     }
+
+    private fun header(): String = title() + "=== " + previousExit() + " ===\n" + lastJavaCrash().orEmpty()
 
     /**
      * Why the last earlier process of this app ended: "crash (native)", "low memory kill", "signaled" ... with

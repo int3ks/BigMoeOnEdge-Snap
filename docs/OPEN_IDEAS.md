@@ -23,10 +23,15 @@ Moved out of CLAUDE.md to save tokens (state 2026-11-11).
   NPU's arithmetic. Still to measure: batch width 2048 on long prompts, UD-IQ4_XS on both devices, Mix-33G on the MagicPad.
 * **S25 Ultra, 8.18:** Q4_0 5.7–6.7 t/s; Mix-33G 4.6 t/s with half the expert cache (1.7 GB against 3.0–3.6 GB): RAM decides, the
   vec_dot kernels of Q4_0, IQ4_NL, IQ4_XS, Q4_K and Q5_K cost the same per weight (llvm-mca, Cortex-X4 model; IQ3_S 2.6x).
-* **Open: Java crash on the S25 Ultra, 8.18, 2026-12-25 20:04:15**, 0.1 s after a Q4_0 answer was saved; not seen again. Its
-  stack trace should be at the start of `bigmoe-20261225-223919.log` on the phone; the export of 8.21 brings it.
+* **Open: Java crash on the S25 Ultra, 8.18, 2026-12-25 20:04:15**, 0.1 s after a Q4_0 answer was saved. Two possible causes
+  are fixed in 8.22 (service stopped while its next start was queued, unguarded writes after the answer); the trace itself
+  was never seen. It should be at the start of `<workspace>/.bigmoe/logs/bigmoe-20261225-223919.log` on the phone.
 * **Auto cores on the S25 Ultra** (8.19 log of 2026-12-25, IQ4_XS): 5 cores 6.0-6.2 t/s for up to 55 s at status 2-3, 2 cores
   3.7-4.2 t/s. Open: how long 5 cores hold that speed, and cores 0-4 (no prime cores) with Auto off.
+* **Auto cores adds too many cores** (8.20/8.21 log, S25 Ultra, step 3): 5 cores 6.3 t/s, 6 cores 6.7, 7 cores 5.6 over 435
+  tokens, 8 cores 3.4. An added core stays at 95 % of the speed before (KEEP_RATIO), so useless ones pile up and the next
+  answer starts with them. Proposed: keep only what is at least 3 % faster, never use all cores, a "most cores" setting.
+* CPU prefill of 50 tokens took 8 s on the S25 Ultra, a whole NPU pass 6-9 s: 64 tokens is a good threshold there, 128 too high.
 * An answer during which the app went to the background: Android took over 2 GB from it, 3.4 t/s. Leave such answers out
   (maxSwapMb and majflt_per_token are high).
 * KV snapshots: confirm on the device with MTP (draft context file) and with the NPU prefill (KV in the Hexagon host

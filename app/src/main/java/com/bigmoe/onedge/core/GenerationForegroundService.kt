@@ -9,7 +9,14 @@ import com.bigmoe.onedge.R
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 
-/** Foreground-service shell required while a native generation continues off-screen. */
+/**
+ * Foreground-service shell required while a native generation continues off-screen.
+ *
+ * It ends itself when the generation does, and only itself ends it: stopping a service whose start Android has queued
+ * but not delivered yet (the next answer starting right after one ended) makes Android end the whole app
+ * ("did not then call Service.startForeground()"). So nobody calls stopService, and [finish] stops with the newest
+ * start id, which Android ignores when a newer start is waiting.
+ */
 class GenerationForegroundService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var observeJob: Job? = null
@@ -17,25 +24,34 @@ class GenerationForegroundService : Service() {
     private var lastNotifiedTokens = -1
     private var wakeLock: PowerManager.WakeLock? = null
 
+    private var lastStartId = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        val manager = (application as com.bigmoe.onedge.OnEdgeApplication).container.generationManager
         if (intent?.action == ACTION_STOP) {
-            (application as com.bigmoe.onedge.OnEdgeApplication).container.generationManager.stop()
+            manager.stop()
+            finish(manager) // a notification left over after the answer started the service only for this
             return START_NOT_STICKY
         }
         val id = intent?.getStringExtra(EXTRA_SESSION_ID).orEmpty()
         startForeground(NOTIFICATION_ID, notification("Generating…", id))
         acquireWakeLock()
         if (observeJob?.isActive != true) {
-            val manager = (application as com.bigmoe.onedge.OnEdgeApplication).container.generationManager
             observeJob = scope.launch {
                 manager.state.collectLatest { state ->
-                    if (!state.active) {
-                        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
-                    } else updateNotification(state)
+                    if (!state.active) withContext(Dispatchers.Main) { finish(manager) } else updateNotification(state)
                 }
             }
-        }
+        } else finish(manager) // the generation may have ended before this start arrived
         return START_NOT_STICKY
+    }
+
+    /** Main thread, like [onStartCommand], so the two never overlap. A generation that runs by now keeps the service. */
+    private fun finish(manager: GenerationManager) {
+        if (manager.state.value.active) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     private fun updateNotification(state: GenerationManager.State) {
@@ -108,9 +124,11 @@ class GenerationForegroundService : Service() {
         fun start(context: Context, sessionId: String) {
             ensureChannel(context)
             val i = Intent(context, GenerationForegroundService::class.java).putExtra(EXTRA_SESSION_ID, sessionId)
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
+            // Android 12+ refuses the start while the app is in the background (a queued message going out by itself):
+            // the answer then runs without this notification; ModelLoadedService keeps the process up.
+            runCatching { if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i) }
+                .onFailure { LogFiles.note("generation service not started: ${it.message}") }
         }
-        fun stop(context: Context) { context.stopService(Intent(context, GenerationForegroundService::class.java)) }
         private fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

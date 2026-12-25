@@ -1,4 +1,5 @@
 December 2026
+• 8.22: fixed two ways the app could close right after an answer; a shared log now starts with the last crash.
 • 8.21: Auto cores – set how many cores stay at least when the device gets hot; the slowest go first again.
 • 8.21: the performance log holds the stack trace of a crash.
 • 8.20: the model folder you used last is on top of the Models page, and the chat's model menu follows right after a load.

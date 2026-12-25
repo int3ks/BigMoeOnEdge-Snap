@@ -276,16 +276,22 @@ class GenerationManager(
                 withContext(NonCancellable) {
                     val final = _state.value
                     val elapsed = final.startedAt?.let { System.currentTimeMillis() - it } ?: final.elapsedMs
-                    lastAssistantMessageId?.let { messageId ->
-                        repository.updateGenerationTelemetry(
-                            messageId = messageId,
-                            elapsedMs = elapsed,
-                            contextUsed = final.contextUsed,
-                            contextTotal = final.contextTotal,
-                            generatedTokens = final.generatedTokens
-                        )
+                    // The answer itself is saved by now. A failing write here (database, chat file) must not end the app:
+                    // nothing above this coroutine catches it.
+                    runCatching {
+                        lastAssistantMessageId?.let { messageId ->
+                            repository.updateGenerationTelemetry(
+                                messageId = messageId,
+                                elapsedMs = elapsed,
+                                contextUsed = final.contextUsed,
+                                contextTotal = final.contextTotal,
+                                generatedTokens = final.generatedTokens
+                            )
+                        }
+                        repository.finishGeneration(session.id, elapsed, final.generatedTokens, final.contextUsed, final.contextTotal, final.notice, terminalState)
+                    }.onFailure {
+                        LogFiles.note("could not store the end of the answer: " + LogFiles.shortTrace(it.stackTraceToString()))
                     }
-                    repository.finishGeneration(session.id, elapsed, final.generatedTokens, final.contextUsed, final.contextTotal, final.notice, terminalState)
                     update {
                         copy(
                             active = false, elapsedMs = elapsed, toolRunning = false, toolStartedAt = null, liveDetail = null,
@@ -297,7 +303,6 @@ class GenerationManager(
                     scope.launch { toolManager.finishRun() }
                     clockJob?.cancel()
                     persistenceJob?.cancel()
-                    GenerationForegroundService.stop(context)
                 }
             }
         }

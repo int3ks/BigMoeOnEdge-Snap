@@ -18,15 +18,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A foreground service for as long as a model is loaded: a permanent notification shows the model and the app's
  * memory (resident + in zram) and has an Unload button. Being a foreground service also raises the process's
  * priority, so Android ends the app (and with it the loaded model) much later when it is in the background.
  * It holds no wake lock: an idle model needs no CPU; a running answer has GenerationForegroundService for that.
- * Started and stopped by [follow] from the engine state.
+ * Started by [follow] from the engine state; it ends itself when no model is loaded any more, never by stopService
+ * (see [GenerationForegroundService]: a load that fails at once would end the app).
  */
 class ModelLoadedService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -34,22 +36,34 @@ class ModelLoadedService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var lastStartId = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val container = (application as com.bigmoe.onedge.OnEdgeApplication).container
+        lastStartId = startId
+        val engine = (application as com.bigmoe.onedge.OnEdgeApplication).container.engineController
         if (intent?.action == ACTION_UNLOAD) {
-            scope.launch { runCatching { container.engineController.unload() } }
+            scope.launch { runCatching { engine.unload() } }
+            finish(engine) // a notification left over without a model started the service only for this
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, build(container.engineController.state.value))
+        startForeground(NOTIFICATION_ID, build(engine.state.value))
         if (ticker?.isActive != true) ticker = scope.launch {
-            while (isActive) {
-                val s = container.engineController.state.value
-                if (s !is EngineState.Ready && s !is EngineState.Loading) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); break }
-                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, build(s))
-                delay(5000)
+            engine.state.collectLatest { s ->
+                while (holdsModel(s)) { // until the next state cancels this block
+                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, build(s))
+                    delay(5000)
+                }
+                withContext(Dispatchers.Main) { finish(engine) }
             }
-        }
+        } else finish(engine) // the model may be gone again before this start arrived
         return START_NOT_STICKY
+    }
+
+    /** Main thread, like [onStartCommand]. A model that is loading or loaded by now keeps the service. */
+    private fun finish(engine: EngineController) {
+        if (holdsModel(engine.state.value)) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
@@ -104,8 +118,10 @@ class ModelLoadedService : Service() {
             })
         }
 
+        private fun holdsModel(s: EngineState) = s is EngineState.Ready || s is EngineState.Loading
+
         /**
-         * Starts the service when a model starts loading or is ready, stops it when none is. Starting a foreground
+         * Starts the service when a model starts loading or is ready; it stops itself when none is. Starting a foreground
          * service from the background can be refused (Android 12+); the next state change in the foreground retries.
          */
         fun follow(context: Context, state: kotlinx.coroutines.flow.StateFlow<EngineState>, scope: CoroutineScope) {
@@ -113,17 +129,14 @@ class ModelLoadedService : Service() {
             scope.launch {
                 var on = false
                 state.collect { s ->
-                    val want = s is EngineState.Ready || s is EngineState.Loading
+                    val want = holdsModel(s)
                     if (want && !on) {
                         on = runCatching {
                             ensureChannel(app)
                             val i = Intent(app, ModelLoadedService::class.java)
                             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
                         }.isSuccess
-                    } else if (!want && on) {
-                        runCatching { app.stopService(Intent(app, ModelLoadedService::class.java)) }
-                        on = false
-                    }
+                    } else if (!want) on = false // the service sees the same state and ends itself
                 }
             }
         }

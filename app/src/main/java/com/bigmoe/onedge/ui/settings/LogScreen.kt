@@ -148,7 +148,9 @@ fun LogScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
                     clipboard.setText(AnnotatedString(shown.takeLast(LOG_COPY_LINES).joinToString("\n")))
                     android.widget.Toast.makeText(context, "Copied the last ${minOf(shown.size, LOG_COPY_LINES)} lines", android.widget.Toast.LENGTH_SHORT).show()
                 }) { Icon(Icons.Default.ContentCopy, contentDescription = null); Text("  Copy") }
-                OutlinedButton(onClick = { shareLog(context, shown) }) { Icon(Icons.Default.Share, contentDescription = null); Text("  Share") }
+                com.bigmoe.onedge.ui.common.Tip("Send the lines below as a file, with the stack trace of the last crash at its start") {
+                    OutlinedButton(onClick = { shareLog(context, shown) }) { Icon(Icons.Default.Share, contentDescription = null); Text("  Share") }
+                }
                 OutlinedButton(onClick = {
                     runCatching { bridge.nativeLogClear() }
                     lines = emptyList()
@@ -191,15 +193,14 @@ fun LogScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** The shown lines as a text file through the chooser (a file, so a long log does not hit the intent size limit). */
+/**
+ * The shown lines as a text file through the chooser (a file, so a long log does not hit the intent size limit). It
+ * starts with how the app ended before and the last crash, so it is worth sending without any recorded line, too.
+ */
 private fun shareLog(context: android.content.Context, lines: List<String>) {
-    if (lines.isEmpty()) {
-        android.widget.Toast.makeText(context, "The log is empty.", android.widget.Toast.LENGTH_SHORT).show()
-        return
-    }
     val dir = File(context.cacheDir, "conversation_exports").apply { mkdirs() } // a temporary-share folder the FileProvider already exposes
     val file = File(dir, "bigmoe-log.txt")
-    file.writeText(lines.joinToString("\n") + "\n")
+    file.writeText(com.bigmoe.onedge.core.LogFiles.shareHead() + lines.joinToString("\n") + "\n")
     val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

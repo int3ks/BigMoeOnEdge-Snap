@@ -37,7 +37,10 @@ class ApiServerService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val busy = AtomicInteger(0)
 
+    @Volatile private var lastStartId = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent?.action == ACTION_STOP) {
             (application as OnEdgeApplication).container.disableApiServer()
             shutdown()
@@ -119,7 +122,7 @@ class ApiServerService : Service() {
         server = null
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStartId) // never past a start that is still queued (see GenerationForegroundService)
     }
 
     private fun updateNotification(text: String) {
@@ -176,10 +179,6 @@ class ApiServerService : Service() {
             // e.g. Android 12+ refuses a foreground-service start while the app is in the background.
             Log.w(TAG, "cannot start the API server service: ${e.message}")
             false
-        }
-
-        fun stop(context: Context) {
-            runCatching { context.stopService(Intent(context, ApiServerService::class.java)) }
         }
 
         private fun ensureChannel(context: Context) {

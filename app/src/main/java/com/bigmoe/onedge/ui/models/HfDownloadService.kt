@@ -130,12 +130,14 @@ object HfDl {
 
 class HfDownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var running = false
+    @Volatile private var running = false
+    @Volatile private var lastStartId = 0
     private var wake: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         startForeground(NOTIFICATION_ID, notification("Starting…", 0, 0))
         if (!running) {
             running = true
@@ -171,8 +173,14 @@ class HfDownloadService : Service() {
                     notifier.cancel()
                     running = false
                     runCatching { wake?.release() }
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    // On the main thread and with the newest start id: a download added right now keeps the service, and
+                    // stopping it while its start is still queued would end the app (see GenerationForegroundService).
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                        if (!running) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf(lastStartId)
+                        }
+                    }
                 }
             }
         }
