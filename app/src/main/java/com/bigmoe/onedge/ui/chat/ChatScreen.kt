@@ -1116,9 +1116,10 @@ sealed interface ChatDisplayItem {
         val tail: ChatMessageUiModel?
     ) : ChatDisplayItem {
         /**
-         * A block that holds nothing but an answer's reasoning has a prefix of its own: when that answer has text and
-         * calls a tool, it also heads the next block, and a list with a key twice ends the app (8.14 to 8.21: the chat
-         * then closed the app every time it was opened).
+         * A block that holds nothing but an answer's reasoning has a prefix of its own: when that answer also calls a
+         * tool and has text or the variant bar (the last answer of a turn always has it), it heads the next block, too.
+         * A list with a key twice ends the app (8.14 to 8.21: thinking and a tool call were enough, and the chat then
+         * closed the app every time it was opened).
          */
         override val key get() = if (carrier == null && actions.isEmpty()) "think_" + tail?.id
             else "work_" + (carrier ?: actions.first()).id
