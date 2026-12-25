@@ -35,4 +35,13 @@ object CpuTopology {
         return (0 until coreCount).filter { allowed == 0L || (allowed shr it) and 1L == 1L }
             .sortedWith(compareByDescending<Int> { freq.getOrElse(it) { 0L } }.thenBy { it })
     }
+
+    /**
+     * The core of [mask] to give up when the device throttles: the fastest one. The prime cores turn the most power
+     * into heat per unit of work, and the slower cores keep decoding at a steady speed. Equal cores: the highest
+     * number first. -1 for an empty mask.
+     */
+    fun hottest(mask: Long, freq: List<Long> = maxFreqKhz()): Int =
+        (0 until 64).filter { (mask shr it) and 1L == 1L }
+            .maxWithOrNull(compareBy<Int> { freq.getOrElse(it) { 0L } }.thenBy { it }) ?: -1
 }

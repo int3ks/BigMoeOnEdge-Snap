@@ -24,7 +24,7 @@ import org.json.JSONObject
  * Settings.System "ThermalTempLevel", from 3 + accepted - 1).
  * With an accepted step above 1, cores are also ADDED below that step (status up to accepted - 1, at least LIGHT), and
  * the headroom no longer gates adding or taking away: the speed windows and the device's own throttling decide takes cores below the chosen
- * ones (never below [MIN_CORES]); they come back as soon as it stops. With added cores in use, throttling first only
+ * ones (never below [MIN_CORES], the prime cores first); they come back as soon as it stops. With added cores in use, throttling first only
  * takes those away (and blocks adding for [BLOCK_AFTER_SLOWER_MS]); if it goes on, Auto goes below the chosen ones.
  *
  * Signals, the same on every device (no temperatures): PowerManager.getThermalHeadroom(0), where 1.0 means the device
@@ -64,6 +64,9 @@ object AutoCores {
     data class Thermal(val headroom: Float? = null, val status: Int = 0, val honorLevel: Int = 0)
     data class Reading(val headroom: Float? = null, val status: Int = 0, val honorLevel: Int = 0, val cores: Int? = null, val busy: Double? = null)
 
+    /** The decode cores an answer ran on while Auto was on: fewest, mean over its tokens, at its end. */
+    data class RunCores(val min: Int, val mean: Double, val end: Int)
+
     private val _reading = MutableStateFlow(Reading())
     val reading: StateFlow<Reading> = _reading
 
@@ -90,6 +93,11 @@ object AutoCores {
     private var pendingAdd: Int? = null
     private var tpsBeforeAdd = 0.0
     private var lastJson: String? = null
+    /** This answer's tokens per core count: the token counter at the last look (-1 = none), tokens, core tokens, fewest. */
+    private var runTok = -1L
+    private var runTokens = 0L
+    private var runCoreTokens = 0L
+    private var runMin = 0
 
     fun start(context: Context, scope: CoroutineScope, settings: Flow<EngineSettings>) {
         appContext = context.applicationContext
@@ -148,6 +156,32 @@ object AutoCores {
             return@withLock
         }
         step(engine, readThermal())
+        startRun(engine)
+    }
+
+    private fun startRun(engine: EngineController) {
+        runTok = engine.liveDecode()?.get(0) ?: -1L
+        runTokens = 0L; runCoreTokens = 0L
+        runMin = java.lang.Long.bitCount(current)
+    }
+
+    /** Books the tokens since the last look on the cores in use; called before [current] changes. */
+    private fun bookTokens(tok: Long) {
+        val cores = java.lang.Long.bitCount(current)
+        if (runTok in 0L until tok) {
+            runTokens += tok - runTok
+            runCoreTokens += (tok - runTok) * cores
+            runMin = minOf(runMin, cores)
+        }
+        runTok = tok
+    }
+
+    /** What the answer that just ended ran on; null when Auto is off or nothing was decoded. */
+    suspend fun runCores(engine: EngineController): RunCores? = lock.withLock {
+        if (!tune.autoCores || current == 0L || engine !== engineRef) return@withLock null
+        engine.liveDecode()?.let { bookTokens(it[0]) }
+        if (runTokens <= 0L) null
+        else RunCores(runMin, runCoreTokens.toDouble() / runTokens, java.lang.Long.bitCount(current))
     }
 
     /** The engine's counters now: the window starts here, the closed windows belong to the set before. */
@@ -190,6 +224,7 @@ object AutoCores {
         // Speed windows of the current set, once the engine took it.
         engine.liveDecode()?.let { live ->
             val tok = live[0]; val ns = live[1]; val taken = live[2]
+            bookTokens(tok)
             if (awaiting && taken != seenTaken) { awaiting = false; winTok = -1L }
             seenTaken = taken
             if (!awaiting) {
@@ -216,8 +251,7 @@ object AutoCores {
         val addMaxStatus = maxOf(STATUS_LIGHT, accepted - 1)
         val threads = java.lang.Long.bitCount(current)
         val freq by lazy { CpuTopology.maxFreqKhz() }
-        fun slowestFirst(mask: Long) = (0 until 64).filter { (mask shr it) and 1L == 1L }
-            .sortedWith(compareBy<Int> { freq.getOrElse(it) { 0L } }.thenByDescending { it })
+        fun withoutHottest(mask: Long, of: Long = mask) = mask and (1L shl CpuTopology.hottest(of, freq)).inv()
         val extra = current and baseMask.inv()   // cores Auto added on top of the chosen ones
         val missing = baseMask and current.inv() // chosen cores throttling took away
         val heatStepDue = now - lastHeatStep >= HEAT_STEP_MS
@@ -232,14 +266,15 @@ object AutoCores {
                 pendingAdd = null; heat = true
             }
             throttling && threads > MIN_CORES && heatStepDue -> {
-                // Still throttling without added cores: shed two at once, below the chosen ones (never below MIN_CORES)
-                repeat(minOf(2, threads - MIN_CORES)) { next = next and (1L shl slowestFirst(next).first()).inv() }
+                // Still throttling without added cores: shed two at once, below the chosen ones (never below
+                // MIN_CORES), the prime cores first: they make the most heat for their share of the work
+                repeat(minOf(2, threads - MIN_CORES)) { next = withoutHottest(next) }
                 blockAddUntil = now + BLOCK_AFTER_HEAT_MS
                 pendingAdd = null; heat = true
             }
             warm && extra != 0L && heatStepDue -> {
                 // Close to throttling: an added core goes; the chosen ones stay
-                next = current and (1L shl slowestFirst(extra).first()).inv()
+                next = withoutHottest(current, of = extra)
                 blockAddUntil = now + BLOCK_AFTER_HEAT_MS
                 pendingAdd = null; heat = true
             }

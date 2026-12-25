@@ -17,10 +17,15 @@ Moved out of CLAUDE.md to save tokens (state 2026-11-11).
   checkpoint after an image (Snap clears the KV around image turns).
 
 * Settings: remove stale DataStore keys left by v0.6.71-0.6.73 (`prefill_gpu`, `dense_prefill`, `dense_decode`) so they no longer show up in the settings export (drop them on start or skip unknown keys when exporting).
-* **8.18 on the device (new engine, 2026-12-25), nothing measured yet.** Compare with 8.17 in the performance log (engine
-  0.28.1 = old, 0.28.2 = new), same model, prompt and cores: NPU prefill t/s, decode t/s at short and long context, free
-  RAM after loading with the NPU on, load time of a model larger than the RAM, first-token time of a new chat. Check that
-  answers with the NPU on are sensible (Q4_0, Q4_K_M, Mix-33G) and that tools and thinking are split as before.
+* **8.18 on the device (performance logs of 2026-12-25).** MagicPad, Qwen4 Q4_0, 505-token prompt: decode as on 8.17 (compute
+  96 ms/token on both), NPU prefill no faster (10.7 s against 8.7 s, more flash wait), load 17.5 s instead of 29–32 s (one
+  load). One NPU pass takes 8–13 s for 440 to 850 tokens: it reads 10–13 GiB of experts, so flash and upload decide, not the
+  NPU's arithmetic. Still to measure: batch width 2048 on long prompts, UD-IQ4_XS on both devices, Mix-33G on the MagicPad.
+* **S25 Ultra, 8.18:** Q4_0 5.7–6.7 t/s; Mix-33G 4.6 t/s with half the expert cache (1.7 GB against 3.0–3.6 GB): RAM decides, the
+  vec_dot kernels of Q4_0, IQ4_NL, IQ4_XS, Q4_K and Q5_K cost the same per weight (llvm-mca, Cortex-X4 model; IQ3_S 2.6x).
+* **Open: Java crash on the S25 Ultra, 8.18, 2026-12-25 20:04:15**, 0.1 s after a Q4_0 answer was saved. The stack trace is in
+  files/last-crash.txt (shown in the header of the next log file); not seen yet.
+* Auto cores after 8.19 (prime cores first): compare coresMean and decode t/s of hot answers with 8.18's cores_busy.
 * KV snapshots: confirm on the device with MTP (draft context file) and with the NPU prefill (KV in the Hexagon host
   buffer); no setting for the 6 GB budget yet; a deleted chat's snapshot goes only when the budget pushes it out.
 * Model archive: the first fetch on the device (v0.6.80) was far too slow, cause open (drive, USB link, FUSE layer or

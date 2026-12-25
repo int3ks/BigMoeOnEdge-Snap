@@ -260,6 +260,9 @@ class EngineController(
     /** Engine figures of the last generation (cache residency, flash reads, drafts, NPU use) as JSON, or null. */
     fun lastRunJson(): String? = try { backend.lastRunJson() } catch (_: Throwable) { null }
 
+    /** The engine's version (loads the native library when nothing did yet), null when unknown. */
+    fun engineVersion(): String? = try { backend.engineVersion() } catch (_: Throwable) { null }
+
     /**
      * Loads [modelPath]; blocks (on the IO dispatcher) for as long as the engine takes. Any previously
      * loaded model is released first. Returns null on success or the error message.

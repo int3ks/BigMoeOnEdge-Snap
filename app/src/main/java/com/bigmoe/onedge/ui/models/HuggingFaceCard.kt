@@ -69,20 +69,26 @@ private data class HfRepo(val id: String, val downloads: Long, val files: List<H
 /** Formats to filter by; matched in the file name, case-insensitive, as a whole token. */
 private val HF_FORMATS = listOf("Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "Q4_K_XL", "IQ4_NL", "IQ4_XS", "Q5_K_M", "Q6_K", "Q8_0", "Q3_K_M", "Q2_K", "IQ2_XS", "MXFP4")
 
-/** Format guide: rough estimates for this engine on a Snapdragon tablet (CPU decode, Hexagon prefill), not measurements. */
+/**
+ * Format guide, best start first. t/s and seconds are from the performance log (Qwen4-35B-A3B, 8.18); "error" is the
+ * mean KL divergence bartowski measured for his Qwen4-35B-A3B files. "NPU" = the Hexagon backend takes the format as an
+ * expert weight (htp_is_tiled_weight_type in ggml-hexagon/htp-repack.h): keep it in step when llama.cpp moves.
+ */
 private val HF_LEGEND = listOf(
-    "Q4_0" to "4.5 bit · CPU decode slower than Q4_1 here (experts are not repacked; measured ~1.5x the compute time on a 35B-A3B) · NPU native: least RAM and flash per prefill · quality lowest of the 4-bit (take an i1/imatrix file)",
-    "Q4_1" to "5.0 bit · fastest CPU decode measured on this engine, ~11 % bigger than Q4_0 · NPU yes · a bit better than Q4_0",
-    "IQ4_NL" to "4.5 bit · close to Q4_0 speed · NPU yes · better than Q4_0",
-    "IQ4_XS" to "4.25 bit · measured with Qwen4-35B-A3B Mix-33G (IQ4_XS experts): ~10 t/s on the tablet, NPU prefill worked · good quality for its size",
-    "Q4_K_S" to "~4.6 bit · a bit slower than Q4_0 · NPU yes · good",
-    "Q4_K_M" to "~4.85 bit · slower than Q4_0 (Q4_K + Q6_K mix) · NPU yes · best of the 4-bit",
-    "Q4_K_XL" to "~5 bit · Unsloth UD: Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · a bit slower, a bit better than Q4_K_M · NPU yes (as Q4_K_M)",
-    "Q5_K_M / Q6_K" to "5.7 / 6.6 bit · slower, much bigger (more flash reads) · NPU yes · near lossless",
-    "Q8_0" to "8.5 bit · simple but twice the bytes of Q4 · NPU yes · lossless for practical use",
-    "Q3_K_M / Q2_K" to "~3.9 / ~3 bit · small, not faster on CPU · NPU yes · clearly worse; only i1/UD files",
-    "IQ2_XS" to "~2.3 bit · slow kernels · NPU no · last resort for models that do not fit otherwise",
-    "MXFP4" to "4.25 bit · fast where the model was trained for it (gpt-oss) · NPU yes",
+    "IQ4_XS" to "4.25 bit · best start · smallest of the 4-bit formats: more experts fit the cache, the NPU has less to read · NPU yes since 8.18 (before, its experts ran on the CPU) · error 0.066",
+    "IQ4_NL" to "4.5 bit · decode like Q4_0 · NPU yes · error 0.064 · Unsloth's UD-IQ4_NL is a mix whose experts are Q4_K, IQ4_XS and Q5_K",
+    "Q4_K_S" to "~4.6 bit · NPU yes · error 0.063",
+    "Q4_K_M" to "~4.85 bit · about 15 % more to read than IQ4_XS · NPU yes · error 0.059 · a good choice with plenty of RAM: UD-Q4_K_M reached 9.8 t/s on a 16 GB tablet with a fan",
+    "Q4_K_L / Q4_K_XL" to "~5 bit · Q4_K_M with more sensitive tensors in Q5_K/Q6_K/Q8_0 · NPU yes · error 0.053 (Q4_K_L) · a bit bigger, a bit better",
+    "Q4_0" to "4.5 bit · fastest measured on a 12 GB phone (S25 Ultra without a fan: 5.7–6.7 t/s, 500 tokens read in 15–17 s) · NPU yes · clearly the worst of the 4-bit formats: error 0.153, more than twice that of IQ4_XS at the same size",
+    "Q4_1" to "5.0 bit · 11 % more to read than Q4_0 · NPU yes · error 0.099",
+    "Q5_K_M / Q6_K" to "5.7 / 6.6 bit · much bigger: more flash reads, fewer experts in the cache · NPU yes · error 0.038 / 0.031, near lossless",
+    "Q5_0 / Q5_1" to "5.5 / 6 bit · NPU yes since 8.18 · slower on the CPU than Q5_K, rarely offered",
+    "Q8_0" to "8.5 bit · twice the bytes of a 4-bit file · NPU yes · error 0.029, lossless for practical use",
+    "MXFP4" to "4.25 bit · good where the model was trained for it (gpt-oss) · NPU yes",
+    "Q3_K_M / Q2_K" to "~3.9 / ~3 bit · NPU yes · error 0.129 (Q3_K_M), twice that of IQ4_XS · only when nothing bigger fits",
+    "IQ3_S / IQ3_XXS" to "3.4 / 3.1 bit · NPU no: the CPU reads the prompt (S25 Ultra: 500 tokens in 39–40 s instead of 15–17 s) · decode slower too (3–4 t/s instead of about 6): more than twice the CPU work per weight",
+    "IQ2_XXS / IQ2_XS" to "2.1 / 2.3 bit · NPU yes since 8.18 for IQ2_XXS, no for IQ2_XS · last resort for models that do not fit otherwise",
 )
 
 private fun httpGet(url: String): String {
@@ -561,16 +567,16 @@ fun HuggingFaceCard(modelsDir: String, startOpen: Boolean = false, onMoved: () -
             val flowGap = Arrangement.spacedBy(12.dp)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = flowGap, verticalArrangement = Arrangement.Center) {
                 QuantPicker(formats) { formats = it }
-                com.bigmoe.onedge.ui.common.Tip("How fast and how good the formats are on a tablet") {
-                    TextButton(onClick = { legend = !legend }) { Text(if (legend) "Hide format guide" else "Format guide (speed on a tablet)") }
+                com.bigmoe.onedge.ui.common.Tip("How fast and how good the formats are, and which ones the NPU takes") {
+                    TextButton(onClick = { legend = !legend }) { Text(if (legend) t("Hide format guide") else t("Format guide (speed and quality)")) }
                 }
             }
             if (legend) {
-                Text("Rough estimates for this app (CPU decode, NPU prefill), not measured on your device. Decode here is mostly compute-bound: fewer bits help mainly when the model would not fit or the cache is small.", style = MaterialTheme.typography.bodySmall)
+                Text(t("Decode: the 4-bit formats and Q5_K cost the CPU about the same per weight. What decides is the RAM left for the expert cache, so a smaller file helps. Prefill: every NPU pass reads most of the experts from flash, so the file size decides here too, and only formats the NPU takes are fast. Speeds were measured with Qwen4-35B-A3B; \"error\" is how far the answers drift from the original model (KL divergence, measured by bartowski on Qwen4-35B-A3B, lower is better)."), style = MaterialTheme.typography.bodySmall)
                 HF_LEGEND.forEach { (f, d) ->
                     Row(Modifier.fillMaxWidth()) {
                         Text(f, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 8.dp).weight(0.3f))
-                        Text(d, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
+                        Text(t(d), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
                     }
                 }
             }

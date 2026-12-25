@@ -26,6 +26,9 @@ interface EngineBackend {
     /** The engine figures of the last generation as JSON; null when unknown. */
     fun lastRunJson(): String? = null
 
+    /** The engine's version, null when unknown. */
+    fun engineVersion(): String? = null
+
     /** Live, between generations: compute threads of the loaded session (decode, prompt graphs). */
     fun setThreads(decode: Int, prefill: Int) {}
 
@@ -143,6 +146,8 @@ class NativeEngineBackend(private val bridge: EngineNativeBridge) : EngineBacken
     override fun allowedCpus(): Long = bridge.nativeAllowedCpus()
 
     override fun lastRunJson(): String? = bridge.nativeLastRunJson().ifBlank { null }
+
+    override fun engineVersion(): String? = bridge.nativeEngineVersion().ifBlank { null }
 
     override fun setThreads(decode: Int, prefill: Int) = bridge.nativeSetThreads(decode, prefill)
 

@@ -1316,6 +1316,8 @@ class ChatViewModel(
             runCatching { org.json.JSONObject(j).optDouble(key, Double.NaN) }.getOrNull()
         }?.takeIf { !it.isNaN() }
         private val heatStart = PerfLog.thermalNow()
+        /** Accepted throttle step of Auto cores, null when Auto is off. */
+        private val autoCoresStep = settings.autoCoresMaxStatus.takeIf { settings.autoCores }
         // Threads follow the CPU cores chosen in Settings, live (not the load-time value in cfg).
         private val decodeMask = com.bigmoe.onedge.core.CpuTopology.effective(settings.cpuMask)
         private val prefillMask = com.bigmoe.onedge.core.CpuTopology.effective(settings.cpuMaskPrefill)
@@ -1360,6 +1362,7 @@ class ChatViewModel(
             } else null
             val stats = message.stats
             if (message.role == MessageRole.ASSISTANT && model != null && stats != null && stats.nGenerated > 0) {
+                val usedCores = com.bigmoe.onedge.core.AutoCores.runCores(engineController)
                 PerfLog.recordTurn(model.name, org.json.JSONObject().apply {
                     put("path", model.path)
                     put("npuReady", model.npuPrefillReady)
@@ -1382,6 +1385,13 @@ class ChatViewModel(
                     put("prefillThreads", java.lang.Long.bitCount(prefillMask))
                     put("decodeCores", com.bigmoe.onedge.core.SettingsAdvice.coreList(decodeMask))
                     put("prefillCores", com.bigmoe.onedge.core.SettingsAdvice.coreList(prefillMask))
+                    put("autoCores", autoCoresStep != null)
+                    autoCoresStep?.let { put("autoCoresStep", it) }
+                    usedCores?.let {
+                        put("coresMin", it.min)
+                        put("coresMean", Math.round(it.mean * 100) / 100.0)
+                        put("coresEnd", it.end)
+                    }
                     engineController.lastRunJson()?.let { j -> runCatching { put("engine", org.json.JSONObject(j)) } }
                     put("cfg", PerfLog.configJson(model.config))
                 })

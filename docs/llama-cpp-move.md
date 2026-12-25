@@ -20,3 +20,6 @@ What the move of December 2026 (0411 → rc-0.58.0-bump) taught. Read before the
 6. Raise the number in `k_kv_aux_magic` (`session.cpp`): saved KV states of another llama.cpp must not be loaded.
 7. New NPU generations: `build_htp_skel(vNN)` in `ggml-hexagon/CMakeLists.txt` is the list; the names are repeated in the
    build and verify scripts, the workflow, `app/build.gradle.kts` and `HexagonRuntimeSetup.kt`.
+8. The formats the NPU takes (`htp_is_tiled_weight_type` in `ggml-hexagon/htp-repack.h`) are repeated in the app's format
+   guide (`HF_LEGEND` in `ui/models/HuggingFaceCard.kt`). A new engine also raises the version in
+   `app/src/main/cpp/CMakeLists.txt`: the performance log ranks every engine version on its own.

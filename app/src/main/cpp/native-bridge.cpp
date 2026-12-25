@@ -35,6 +35,7 @@
 
 #include "bmoe/session.h"
 #include "bmoe/load_progress.h"
+#include "bmoe/version.h"
 #include "ggml-backend.h"
 #include "llama.h" // llama_set_graph_compute_hook (local patch, see patches/0011)
 #include "ggml-cpu.h" // ggml_cpu_has_* : one-time CPU feature line in the log (diagnostic only)
@@ -685,6 +686,12 @@ JNIEXPORT jstring JNICALL
 Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeLastRunJson(JNIEnv * env, jobject) {
     std::lock_guard<std::mutex> lock(g_last_run_mu);
     return env->NewStringUTF(g_last_run_json.c_str());
+}
+
+// The engine's version, so the performance log can keep measurements of different engines apart.
+JNIEXPORT jstring JNICALL
+Java_com_bigmoe_onedge_core_EngineNativeBridge_nativeEngineVersion(JNIEnv * env, jobject) {
+    return env->NewStringUTF(bmoe::version());
 }
 
 // How far the running nativeLoadModel has got: step * 1000 + permille within the step (bmoe/load_progress.h),

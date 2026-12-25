@@ -45,8 +45,12 @@ object PerfLog {
     private var scope: CoroutineScope? = null
 
     /** Before [MemoryWatch.start], so a crash found at start is recorded. */
-    fun start(context: Context, eventDao: PerfEventDao, engineState: StateFlow<EngineState>, appScope: CoroutineScope) {
+    fun start(
+        context: Context, eventDao: PerfEventDao, engineState: StateFlow<EngineState>, appScope: CoroutineScope,
+        engineVersion: () -> String? = { null }
+    ) {
         if (dao != null) return
+        this.engineVersion = engineVersion
         dao = eventDao
         appContext = context.applicationContext
         scope = appScope
@@ -142,6 +146,12 @@ object PerfLog {
             if (!data.has("app")) data.put("app", name)
             if (!data.has("appCode")) data.put("appCode", code)
         }
+        // Which engine was measured. Not for a crash: the next start records it, maybe with a newer engine, and asking
+        // would load the native library at start.
+        if (kind != "crash") {
+            engineVersion()?.let { data.put("engineVersion", it) }
+            engineBuild?.let { data.put("engineBuild", it) }
+        }
         scope?.launch(Dispatchers.IO) {
             runCatching { d.insert(PerfEventEntity(at = at, kind = kind, model = model, data = data.toString())) }
         }
@@ -160,6 +170,7 @@ object PerfLog {
 
     /** Name and code of this build, null until [start]. */
     @Volatile private var appVersion: Pair<String, Long>? = null
+    @Volatile private var engineVersion: () -> String? = { null }
 
     class ExitNote(val reason: String, val importance: Int, val at: Long, val description: String?)
 

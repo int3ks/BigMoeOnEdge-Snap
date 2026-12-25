@@ -80,13 +80,19 @@ private fun loadEngineLibrary() {
     if (cpuHasI8mm()) {
         try {
             System.loadLibrary("onedge-engine-i8mm")
+            engineBuild = "i8mm"
             return
         } catch (_: UnsatisfiedLinkError) {
             // not in this APK
         }
     }
     System.loadLibrary("onedge-engine")
+    engineBuild = "base"
 }
+
+/** Which of the two engine builds was loaded ("i8mm" or "base"), null before the first use; for the performance log. */
+@Volatile internal var engineBuild: String? = null
+    private set
 
 /** True when every core's "Features" line in /proc/cpuinfo lists i8mm. */
 internal fun cpuHasI8mm(cpuInfo: String = runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrDefault("")): Boolean {
@@ -120,6 +126,9 @@ class EngineNativeBridge {
      * The CPU cores (bit i = cpu i) the engine's compute threads run on: [decode] for single-token graphs, [prefill]
      * for batched (prompt) graphs; 0 = Android decides. Applies from the next graph computed.
      */
+    /** The engine's version (the CMake project version), e.g. "0.28.2". */
+    external fun nativeEngineVersion(): String
+
     /** The engine figures of the last generation as JSON ("" before the first one), for the performance log. */
     external fun nativeLastRunJson(): String
 

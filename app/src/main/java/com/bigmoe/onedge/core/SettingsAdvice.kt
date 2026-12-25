@@ -157,9 +157,14 @@ object SettingsAdvice {
           own: two slots of the largest layer's experts, two slots of the other layer weights and Q8_0 copies of weights
           the NPU cannot take as they are. Without it the CPU prefills and the expert cache fills up right away.
         - Prompt batch width (batchWidth): tokens per prefill pass, CPU and NPU. The CPU's compute buffer grows with it
-          (measured about 80 MiB at 512, 2.2 GB at 2048 on a 35B-A3B). Decode is not affected.
+          (measured about 80 MiB at 512, 2.2 GB at 2048 on a 35B-A3B); with NPU prefill it is given back after the load
+          from engine 0.28.2 on. Every NPU pass reads most experts from flash once, so a prompt that fits one pass is
+          much cheaper than one that needs two. Decode is not affected.
         - Threads: one thread per CPU core chosen in Settings, separately for decode (decodeCores, logged as
-          decodeThreads/decodeCores, live) and prefill (prefillCores). cfg.nThreads/nThreadsBatch are the counts at
+          decodeThreads/decodeCores) and prefill (prefillCores). With Auto cores (autoCores = true) these are only the
+          starting point: Auto adds cores on a cool device and takes cores away above the accepted throttle step
+          (autoCoresStep); coresMin/coresMean/coresEnd are the decode cores the answer really ran on (logged from 8.19
+          on; before that, cores_busy well under decodeThreads on a hot device is the sign). cfg.nThreads/nThreadsBatch are the counts at
           load time. (The old "threadCount" settings are not used any more.)
         - Dense weights (denseWeights): MMAP (pageable, Android can drop and re-read them), WARMED, ANONYMOUS (copied
           into RAM, the default), PINNED (locked in RAM).
@@ -191,8 +196,9 @@ object SettingsAdvice {
           SIGNALED, CRASH_NATIVE, USER_REQUESTED …; importance 100 = foreground, 400 = cached in the background).
           A crash idle for more than 120 s or ended by the user is not counted against the settings.
         - load_failed: the error of a load that did not finish.
-        - Every entry: app/appCode = the build that recorded it (older entries have none). Prefer the newest build's
-          numbers; an engine change can make older ones stale.
+        - Every entry: app/appCode = the build that recorded it (older entries have none); engineVersion = the engine it
+          measured, engineBuild = i8mm or base (the engine build this CPU got). The summary ranks every engine version on
+          its own. Prefer the newest one's numbers.
 
         Careful: compare like with like — an answer whose prompt came from the KV cache prefills almost nothing; longer
         contexts are slower; a hot device throttles (answers that started at thermal status 2 or more are left out of

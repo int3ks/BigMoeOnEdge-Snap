@@ -39,7 +39,8 @@ import java.net.URL
 
 @Composable
 fun ImageSearchResultsCard(body: String, modifier: Modifier = Modifier) {
-    val results = ImageSearchResultParser.parse(body) ?: return
+    // The list is keyed by image address, and a list with a key twice ends the app.
+    val results = ImageSearchResultParser.parse(body)?.distinctBy { it.imageUrl } ?: return
     val uriHandler = LocalUriHandler.current
     AppCard(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
