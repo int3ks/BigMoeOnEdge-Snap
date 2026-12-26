@@ -17,7 +17,7 @@ Moved out of CLAUDE.md to save tokens. CHANGELOG.md "Snap fork" section has the 
   `resolveQuestion` (null = dismissed; also tool cancel and Stop). Switch `toolsAskUserEnabled`, per chat `askUser`.
   While on, `AgentController.askForWeb` asks before the first web access of a message unless the model asked first.
 * **Big brother** (`tools/BigBrotherTool.kt`, `ui/settings/BigBrotherSettings.kt`): `ask_big_brother(question)` sends
-  exactly that sentence (max. 240 characters, `ToolGrammar.shortArgs`; answer length `bigBrotherAnswerChars`) to a server model (`RemoteServerStore`, `bigBrotherServerId`). Part of the web tools (globe button plus
+  exactly that sentence (max. 240 characters, `ToolGrammar.shortArgs`; answer length `bigBrotherAnswerChars`) to a server model (`RemoteServerStore`, `bigBrotherServerIds`, asked in order until one answers; `BigBrotherTool.askOrder`/`pauseFor`). Part of the web tools (globe button plus
   `bigBrotherEnabled`), own permission question with the text (`AgentController.askForBrother`, same switch as the web), max. 2 per message.
 * **Guess ahead** (MTP / n-gram) works with any temperature (verify by drawing). Mode is **per model** on its card
   (`.model-options.properties` `<model>.spec`, `EngineController.specProvider`); default mode and tuning in

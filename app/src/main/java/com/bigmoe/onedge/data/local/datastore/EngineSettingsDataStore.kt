@@ -224,10 +224,10 @@ data class EngineSettings(
     val imageSearchEnabled: Boolean = true,
     /** Automatically search images after a web search and attach compact results to the conversation context. */
     val autoImageSearchAfterWebSearch: Boolean = false,
-    /** ask_big_brother: with web search on, the model may ask the larger server model [bigBrotherServerId]. */
+    /** ask_big_brother: with web search on, the model may ask the larger server models [bigBrotherServerIds]. */
     val bigBrotherEnabled: Boolean = false,
-    /** Id of a RemoteServer (Models page); its address and API key stay there. Empty = none chosen. */
-    val bigBrotherServerId: String = "",
+    /** Ids of RemoteServers (Models page) in the order they are asked; addresses and API keys stay there. */
+    val bigBrotherServerIds: List<String> = emptyList(),
     /** Length asked of its answer, in characters. The local model has to read all of it, so it is short. */
     val bigBrotherAnswerChars: Int = 250,
     val toolsFilesEnabled: Boolean = false,
@@ -598,7 +598,7 @@ class EngineSettingsDataStore(private val context: Context) {
             imageSearchEnabled = p[Keys.IMAGE_SEARCH_ENABLED] ?: d.imageSearchEnabled,
             autoImageSearchAfterWebSearch = p[Keys.AUTO_IMAGE_SEARCH] ?: d.autoImageSearchAfterWebSearch,
             bigBrotherEnabled = p[Keys.BIG_BROTHER] ?: d.bigBrotherEnabled,
-            bigBrotherServerId = p[Keys.BIG_BROTHER_SERVER] ?: d.bigBrotherServerId,
+            bigBrotherServerIds = p[Keys.BIG_BROTHER_SERVER]?.split(',')?.filter { it.isNotBlank() } ?: d.bigBrotherServerIds,
             bigBrotherAnswerChars = p[Keys.BIG_BROTHER_CHARS] ?: d.bigBrotherAnswerChars,
             toolsFilesEnabled = p[Keys.TOOLS_FILES] ?: d.toolsFilesEnabled,
             toolsCodeEnabled = p[Keys.TOOLS_CODE] ?: d.toolsCodeEnabled,
@@ -803,7 +803,7 @@ class EngineSettingsDataStore(private val context: Context) {
     suspend fun updateImageSearchEnabled(v: Boolean) = set(Keys.IMAGE_SEARCH_ENABLED, v)
     suspend fun updateAutoImageSearchAfterWebSearch(v: Boolean) = set(Keys.AUTO_IMAGE_SEARCH, v)
     suspend fun updateBigBrotherEnabled(v: Boolean) = set(Keys.BIG_BROTHER, v)
-    suspend fun updateBigBrotherServerId(v: String) = set(Keys.BIG_BROTHER_SERVER, v)
+    suspend fun updateBigBrotherServerIds(v: List<String>) = set(Keys.BIG_BROTHER_SERVER, v.distinct().joinToString(","))
     suspend fun updateBigBrotherAnswerChars(v: Int) = set(Keys.BIG_BROTHER_CHARS, v)
     suspend fun updateToolsFilesEnabled(v: Boolean) = set(Keys.TOOLS_FILES, v)
     suspend fun updateToolsCodeEnabled(v: Boolean) = set(Keys.TOOLS_CODE, v)

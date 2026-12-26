@@ -365,7 +365,7 @@ class AgentControllerTest {
 
     @Test
     fun bigBrotherAsksFirstShowsTheTextAndRespectsANo() = runTest {
-        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerId = "b", toolsAskUserEnabled = true)
+        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerIds = listOf("b"), toolsAskUserEnabled = true)
         val (asked, e) = askBrother(this, s, null)
         assertTrue(asked.single(), asked.single().contains("Big") && asked.single().endsWith("Why?"))
         assertTrue(e.fake.calls[1].prompt.contains("does not want the larger model"))
@@ -376,10 +376,10 @@ class AgentControllerTest {
 
     @Test
     fun bigBrotherIsOnlyOfferedWithAServerAndItsSwitch() = runTest {
-        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerId = "b")
+        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerIds = listOf("b"))
         fun offered(e: Env) = e.fake.calls[0].system.contains("ask_big_brother")
         assertTrue(offered(askBrother(this, s, null).second))
-        assertFalse(offered(askBrother(this, s.copy(bigBrotherServerId = "gone"), null).second))
+        assertFalse(offered(askBrother(this, s.copy(bigBrotherServerIds = listOf("gone")), null).second))
         assertFalse(offered(askBrother(this, s.copy(bigBrotherEnabled = false), null).second))
         assertFalse(offered(askBrother(this, s.copy(isWebSearchEnabled = false), null).second))
     }

@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.OnEdgeApplication
@@ -25,17 +28,19 @@ import com.bigmoe.onedge.ui.common.Tip
 import com.bigmoe.onedge.ui.models.RemoteServerDialog
 
 /**
- * Settings → Web search → Big brother: may the model ask a larger one (tools/BigBrotherTool), and which. The choices are
- * the server models of the Models page, so address, API key and Wake-on-LAN are kept in one place.
+ * Settings → Web search → Big brother: may the model ask a larger one (tools/BigBrotherTool), and which ones, in
+ * which order. The choices are the server models of the Models page, so address, API key and Wake-on-LAN are kept in one place.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val store = remember { (context.applicationContext as OnEdgeApplication).container.remoteServerStore }
     val servers by store.servers.collectAsState()
-    val chosen = servers.firstOrNull { it.id == settings.bigBrotherServerId }
+    // In the order they are asked; entries deleted on the Models page drop out.
+    val chosen = settings.bigBrotherServerIds.mapNotNull { id -> servers.firstOrNull { it.id == id } }
+    fun choose(list: List<RemoteServer>) = viewModel.updateBigBrotherServerIds(list.map { it.id })
     var editing by remember { mutableStateOf<RemoteServer?>(null) }
-    var googleHelp by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SwitchRow(
@@ -45,21 +50,30 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
         ) { viewModel.updateBigBrotherEnabled(it) }
         if (settings.bigBrotherEnabled) {
             if (servers.isNotEmpty()) {
-                Tip("The server model that gets the questions; the same list as on the Models page") {
-                    ChoiceSetting(
-                        "Larger model",
-                        listOf("" to "None chosen") + servers.map { it.id to it.name },
-                        selected = chosen?.id.orEmpty()
-                    ) { viewModel.updateBigBrotherServerId(it) }
+                Hint("Larger models: tap to use or leave out. They are asked in the order of their numbers; when one cannot answer (limit used up, not reachable), the next one is asked.")
+                (chosen + (servers - chosen.toSet())).forEach { server ->
+                    val place = chosen.indexOf(server)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tip("Use this server model as big brother or leave it out") {
+                            FilterChip(
+                                selected = place >= 0,
+                                onClick = { choose(if (place >= 0) chosen - server else chosen + server) },
+                                label = { Text(if (place >= 0) "${place + 1} · ${server.name}" else server.name) }
+                            )
+                        }
+                        if (place > 0) Tip("Ask this one earlier") {
+                            TextButton(onClick = {
+                                choose(chosen.toMutableList().apply { add(place - 1, removeAt(place)) })
+                            }) { Text("↑") }
+                        }
+                        Tip("Change address, API key or model name") {
+                            TextButton(onClick = { editing = server }) { Text(t("Edit")) }
+                        }
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tip("Add a server model: address, API key and model name") {
-                    OutlinedButton(onClick = { editing = RemoteServer(name = "Big brother", baseUrl = "https://") }) { Text(t("Add server model")) }
-                }
-                if (chosen != null) Tip("Change address, API key or model name of the chosen server model") {
-                    OutlinedButton(onClick = { editing = chosen }) { Text(t("Edit")) }
-                }
+            Tip("Add a server model: address, API key and model name") {
+                OutlinedButton(onClick = { editing = RemoteServer(name = "Big brother", baseUrl = "https://") }) { Text(t("Add server model")) }
             }
             Tip("How much the larger model may answer; the model on this device has to read all of it") {
                 ChoiceSetting(
@@ -69,15 +83,27 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
                 ) { viewModel.updateBigBrotherAnswerChars(it) }
             }
             Hint("Any OpenAI-compatible address works, for example a PC with llama-server, OpenAI, OpenRouter or Google (https://generativelanguage.googleapis.com/v1beta/openai). Cloud services also need an API key and the model name.")
-            Tip("Step by step: get a key from Google and enter it here") {
-                TextButton(onClick = { googleHelp = !googleHelp }) {
-                    Text((if (googleHelp) "▾ " else "▸ ") + t("How to get a Google API key"))
-                }
+            KeyGuide(
+                t("How to get a Google API key"), "https://aistudio.google.com/apikey",
+                onEnter = { editing = RemoteServer(name = "Gemini", baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", model = "gemini-3.8-flash") }
+            ) {
+                Hint("1. Tap \"Open key page\" (aistudio.google.com/apikey) and sign in with your Google account. You must be 18 or older.")
+                Hint("2. Accept the terms. New users then get a project and a key automatically.")
+                Hint("3. No key in the list? Tap \"Create API key\" and choose the project.")
+                Hint("4. Copy the key, come back, tap \"Enter key\", paste it and save. Address and model are already filled in.")
+                Hint("Your limits: aistudio.google.com/rate-limit. Daily limits start again at midnight Pacific time.")
             }
-            if (googleHelp) GoogleKeyHelp(
-                onOpen = { openExternally(context, GOOGLE_KEY_URL) },
-                onEnter = { editing = RemoteServer(name = "Gemini", baseUrl = GOOGLE_BASE_URL, model = GOOGLE_MODEL) }
-            )
+            KeyGuide(
+                t("How to get a Groq API key"), "https://console.groq.com/keys",
+                onEnter = { editing = RemoteServer(name = "Groq", baseUrl = "https://api.groq.com/openai/v1", model = "openai/gpt-oss-120b") }
+            ) {
+                Hint("Groq (with q, not Grok) runs open models very fast.")
+                Hint("1. Tap \"Open key page\" (console.groq.com/keys) and sign in or create an account.")
+                Hint("2. Create a new API key there and give it any name.")
+                Hint("3. Copy the key right away, come back, tap \"Enter key\", paste it and save. Address and model are already filled in.")
+                Hint("Your limits are on the limits page of your Groq account.")
+            }
+            Hint("Treat a key like a password: do not share it and do not post it in screenshots. Limits and costs depend on your account with the provider. \"HTTP 429\" means a limit is reached for now.")
             Hint("The question leaves the device. With \"Ask before the web\" on (wrench menu in the chat), you see the text and allow it first.")
         }
     }
@@ -87,9 +113,10 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
             initial = current,
             isNew = store.byId(current.id) == null,
             onSave = {
+                // One added here is meant to be used here, after those already chosen.
+                val isNew = store.byId(it.id) == null
                 store.save(it)
-                // The first one added here is meant to be used here.
-                if (chosen == null) viewModel.updateBigBrotherServerId(it.id)
+                if (isNew) choose(chosen + it)
                 editing = null
             },
             onDelete = null,
@@ -98,26 +125,24 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
     }
 }
 
-private const val GOOGLE_KEY_URL = "https://aistudio.google.com/apikey"
-private const val GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-private const val GOOGLE_MODEL = "gemini-3.8-flash"
-
+/** A foldable guide to a provider's API key: the [steps], its key page, and a server model that only lacks the key. */
 @Composable
-private fun GoogleKeyHelp(onOpen: () -> Unit, onEnter: () -> Unit) {
+private fun KeyGuide(title: String, keyUrl: String, onEnter: () -> Unit, steps: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Hint("1. Open Google AI Studio (aistudio.google.com/apikey) and sign in with your Google account. You must be 18 or older.")
-        Hint("2. Accept the terms. New users then get a project and a key automatically.")
-        Hint("3. No key in the list? Tap \"Create API key\" and choose the project.")
-        Hint("4. Copy the key. Treat it like a password: do not share it and do not post it in screenshots.")
-        Hint("5. Come back, tap \"Enter Google key\", paste the key and save. Address and model are already filled in.")
-        Hint("6. Turn on web search in the chat (globe button) and ask something hard.")
-        Hint("How many questions Google allows, and whether they cost anything, depends on your account and the model: aistudio.google.com/rate-limit. \"HTTP 429\" means the limit is reached for now; daily limits start again at midnight Pacific time.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tip("Opens the key page in your browser") {
-                OutlinedButton(onClick = onOpen) { Text(t("Open Google AI Studio")) }
-            }
-            Tip("New server model with Google's address and model name; only the key is missing") {
-                OutlinedButton(onClick = onEnter) { Text(t("Enter Google key")) }
+        Tip("Step by step: get a key and enter it here") {
+            TextButton(onClick = { open = !open }) { Text((if (open) "▾ " else "▸ ") + title) }
+        }
+        if (open) {
+            steps()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tip("Opens the provider's key page in your browser") {
+                    OutlinedButton(onClick = { openExternally(context, keyUrl) }) { Text(t("Open key page")) }
+                }
+                Tip("New server model with address and model name filled in; only the key is missing") {
+                    OutlinedButton(onClick = onEnter) { Text(t("Enter key")) }
+                }
             }
         }
     }

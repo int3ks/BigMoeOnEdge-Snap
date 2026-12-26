@@ -170,12 +170,13 @@ class AgentController(
         val searchOn = settings.isWebSearchEnabled && toolManager.getTool("web_search") != null
         val alwaysSearch = searchOn && settings.webSearchMode == WebSearchMode.ALWAYS
         toolManager.syncExternalTools(settings.externalToolsJson)
-        // The big brother is only offered when its server model exists and is not the one that is answering.
+        // The big brother is only offered when one of its server models exists and is not the one that is answering.
         val brother = toolManager.getTool(BIG_BROTHER_TOOL_NAME) as? BigBrotherTool
-        brother?.serverId = settings.bigBrotherServerId
+        brother?.serverIds = settings.bigBrotherServerIds
+        brother?.answeringPath = engineController.loadedModel()?.path
         brother?.maxAnswerChars = settings.bigBrotherAnswerChars
-        val brotherServer = brother?.server()?.takeIf { it.path != engineController.loadedModel()?.path }
-        val registered = toolManager.toolNames().let { if (brotherServer != null) it else it - BIG_BROTHER_TOOL_NAME }
+        val brotherServers = brother?.servers().orEmpty()
+        val registered = toolManager.toolNames().let { if (brotherServers.isNotEmpty()) it else it - BIG_BROTHER_TOOL_NAME }
         val switchedOn = enabledToolNames(settings, registered, toolManager.externalToolNames())
         // Tools on request (see ToolGroups): request_tools is offered while any group is not switched on. The system
         // prompt names only the switched-on tools and request_tools, so it stays the same when a group is granted;
@@ -261,7 +262,8 @@ class AgentController(
             brotherAsked = true
             val sent = args.mapNotNull { a -> runCatching { BigBrotherTool.messageOf(org.json.JSONObject(a)) }.getOrNull() }
                 .joinToString("\n\n").let { if (it.length > BROTHER_PREVIEW_CHARS) it.take(BROTHER_PREVIEW_CHARS) + "…" else it }
-            val question = t("May I ask {0}? This is sent:", brotherServer?.name.orEmpty()) + "\n\n" + sent
+            val question = (if (brotherServers.size > 1) t("May I ask {0}, one after the other until one answers? This is sent:", brotherServers.joinToString(", ") { it.name })
+                else t("May I ask {0}? This is sent:", brotherServers.firstOrNull()?.name.orEmpty())) + "\n\n" + sent
             val yes = t("Yes, ask")
             val always = t("Yes, always in this chat")
             val no = t("No, answer without it")

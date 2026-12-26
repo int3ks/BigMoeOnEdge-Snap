@@ -47,7 +47,7 @@ class BigBrotherToolTest {
 
     private fun tool() = BigBrotherTool { id ->
         RemoteServer(id = id, name = "Big", baseUrl = "http://127.0.0.1:${server.address.port}/v1beta/openai/", apiKey = "KEY", model = "big-1")
-    }.apply { serverId = "b" }
+    }.apply { serverIds = listOf("b") }
 
     private fun args(question: String) = JSONObject().put("question", question)
 
@@ -58,7 +58,7 @@ class BigBrotherToolTest {
     @Test
     fun sendsOnlyWhatTheModelWroteAndReturnsTheAnswer() = runBlocking {
         val r = tool().execute(args("How much is 6 * 7?"))
-        assertTrue(r, r.startsWith("Larger model: 42\n"))
+        assertTrue(r, r.startsWith("Larger model (Big): 42\n"))
         assertEquals("/v1beta/openai/chat/completions", path)
         assertEquals("Bearer KEY", auth)
         val o = JSONObject(sent)
@@ -78,7 +78,44 @@ class BigBrotherToolTest {
         body = """{"choices":[{"message":{"content":null}}]}"""
         assertTrue(errorOf { tool().execute(args("q")) }.contains("empty answer"))
         assertTrue(errorOf { tool().execute(args(" ")) }.contains("empty"))
-        assertTrue(errorOf { BigBrotherTool { null }.apply { serverId = "gone" }.execute(args("q")) }.contains("no larger model"))
+        assertTrue(errorOf { BigBrotherTool { null }.apply { serverIds = listOf("gone") }.execute(args("q")) }.contains("no larger model"))
+    }
+
+    @Test
+    fun aUsedUpLimitMovesOnToTheNextServerAndIsRemembered() = runBlocking {
+        val hits = ArrayList<String>()
+        server.createContext("/full/") { ex ->
+            hits.add("full"); ex.requestBody.readBytes()
+            ex.responseHeaders.add("Retry-After", "60")
+            ex.sendResponseHeaders(429, 0); ex.responseBody.close()
+        }
+        val base = "http://127.0.0.1:${server.address.port}"
+        val all = mapOf(
+            "a" to RemoteServer(id = "a", name = "Full", baseUrl = "$base/full"),
+            "b" to RemoteServer(id = "b", name = "Next", baseUrl = base)
+        )
+        val tool = BigBrotherTool { all[it] }.apply { serverIds = listOf("a", "gone", "b") }
+        assertTrue(tool.execute(args("q")).startsWith("Larger model (Next): 42"))
+        assertEquals(listOf("full"), hits)
+        assertEquals(listOf("Next", "Full"), tool.askOrder().map { it.name })
+        tool.execute(args("q"))
+        assertEquals("the paused one is not asked again", listOf("full"), hits)
+        assertEquals("after the time it named", listOf("Full", "Next"), tool.askOrder(System.currentTimeMillis() + 61_000).map { it.name })
+
+        // Nobody answers: every reason is named once.
+        status = 401
+        val none = errorOf { tool.execute(args("q")) }
+        assertTrue(none, none.contains("Full: limit") && none.contains("Next: API key refused") && none.contains("own knowledge"))
+        tool.answeringPath = all.getValue("b").path
+        assertEquals(listOf("Full"), tool.servers().map { it.name })
+    }
+
+    @Test
+    fun pauseTakesTheTimeTheServerNames() {
+        assertEquals(60_000L, BigBrotherTool.pauseFor(429, "60", ""))
+        assertEquals(34_000L, BigBrotherTool.pauseFor(429, null, """{"retryDelay": "34s"}"""))
+        assertEquals(600_000L, BigBrotherTool.pauseFor(503, null, ""))
+        assertEquals("a wrong key is a mistake, not a limit", 0L, BigBrotherTool.pauseFor(401, null, ""))
     }
 
     @Test
@@ -93,7 +130,8 @@ class BigBrotherToolTest {
 
     @Test
     fun noServerWithoutAChoice() {
-        assertNull(BigBrotherTool { error("not asked") }.server())
+        assertTrue(BigBrotherTool { error("not asked") }.servers().isEmpty())
+        assertNull(BigBrotherTool.answerOf("""{"error":{"message":"x"}}"""))
     }
 
     @Test

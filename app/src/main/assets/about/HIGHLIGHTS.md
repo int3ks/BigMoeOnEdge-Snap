@@ -1,5 +1,5 @@
 December 2026
-• 8.23: Big brother – the model may ask a larger one (your PC or a cloud service) when a question is too hard for it. Settings → Web search.
+• 8.23: Big brother – the model may ask a larger one (your PC or a cloud service) when a question is too hard for it; if one has reached its limit, the next one is asked. Settings → Web search.
 • 8.22: fixed – a chat could close the app every time it was opened (an answer that thinks and then calls a tool). Such chats open again.
 • 8.22: a chat that crashed the app opens as plain text, so you can still read, export or continue it. A shared log starts with the last crash.
 • 8.21: Auto cores – set how many cores stay at least when the device gets hot; the slowest go first again.
