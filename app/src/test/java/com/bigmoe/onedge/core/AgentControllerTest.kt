@@ -345,6 +345,45 @@ class AgentControllerTest {
         assertTrue(AgentController.enabledToolNames(always, registered).contains("read_webpage"))
     }
 
+    private val brotherCall = """<tool_call>{"name":"ask_big_brother","arguments":{"question":"Why?","context":"C"}}</tool_call>"""
+
+    /** The model asks the big brother once, then answers. Returns the question the user saw and the engine's calls. */
+    private suspend fun askBrother(scope: TestScope, s: EngineSettings, answer: String?): Pair<List<String>, Env> {
+        val e = env(scope)
+        // An address nothing listens on: a call that is allowed fails with "not reachable".
+        e.tools.registerTool(com.bigmoe.onedge.tools.BigBrotherTool { id ->
+            RemoteServer(id = id, name = "Big", baseUrl = "http://127.0.0.1:1").takeIf { id == "b" }
+        })
+        val asked = ArrayList<String>()
+        e.tools.registerTool(com.bigmoe.onedge.tools.AskUserTool { e.tools.questionHandler })
+        e.tools.questionHandler = com.bigmoe.onedge.tools.UserQuestionHandler { q -> asked.add(q.question); answer }
+        e.fake.script.add(ScriptedTurn(tokens = listOf(brotherCall)))
+        e.fake.script.add(ScriptedTurn(tokens = listOf("done")))
+        e.agent.runAgentLoop(req(s = s), e.sink).toList()
+        return asked to e
+    }
+
+    @Test
+    fun bigBrotherAsksFirstShowsTheTextAndRespectsANo() = runTest {
+        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerId = "b", toolsAskUserEnabled = true)
+        val (asked, e) = askBrother(this, s, null)
+        assertTrue(asked.single(), asked.single().contains("Big") && asked.single().endsWith("Why?\n\nC"))
+        assertTrue(e.fake.calls[1].prompt.contains("does not want the larger model"))
+
+        val (_, allowed) = askBrother(this, s, "Yes, ask")
+        assertTrue(allowed.fake.calls[1].prompt, allowed.fake.calls[1].prompt.contains("not reachable"))
+    }
+
+    @Test
+    fun bigBrotherIsOnlyOfferedWithAServerAndItsSwitch() = runTest {
+        val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerId = "b")
+        fun offered(e: Env) = e.fake.calls[0].system.contains("ask_big_brother")
+        assertTrue(offered(askBrother(this, s, null).second))
+        assertFalse(offered(askBrother(this, s.copy(bigBrotherServerId = "gone"), null).second))
+        assertFalse(offered(askBrother(this, s.copy(bigBrotherEnabled = false), null).second))
+        assertFalse(offered(askBrother(this, s.copy(isWebSearchEnabled = false), null).second))
+    }
+
     @Test
     fun systemPromptBuilderAppendsToolsOnlyWhenEnabled() {
         val s = EngineSettings(systemPrompt = "Base")

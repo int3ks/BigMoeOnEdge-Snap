@@ -952,6 +952,8 @@ private fun SettingsContent(
                 modifier = Modifier.fillMaxWidth()
             )
             Hint("No key needed: without a Brave key or SearXNG address the app uses DuckDuckGo, then Wikipedia. A SearXNG address must be https:// and allow the JSON format.")
+            Spacer(Modifier.height(12.dp))
+            BigBrotherSettings(settings, viewModel)
             Divider()
 
             }

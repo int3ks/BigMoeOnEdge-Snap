@@ -20,6 +20,8 @@ import com.bigmoe.onedge.tools.ToolContext
 import com.bigmoe.onedge.tools.ToolGroups
 import com.bigmoe.onedge.tools.ToolManager
 import com.bigmoe.onedge.tools.UTILITY_TOOL_NAMES
+import com.bigmoe.onedge.tools.BIG_BROTHER_TOOL_NAME
+import com.bigmoe.onedge.tools.BigBrotherTool
 import com.bigmoe.onedge.tools.WEB_PAGE_TOOL_NAMES
 import com.bigmoe.onedge.tools.WebSearchTool
 import com.bigmoe.onedge.tools.ImageSearchTool
@@ -130,8 +132,11 @@ class AgentController(
      */
     @Volatile private var webAllowedSessionId: String? = null
 
+    /** The same for asking the big brother: a yes to the web does not cover sending text to another model. */
+    @Volatile private var brotherAllowedSessionId: String? = null
+
     /** The user left the chat (other chat, new chat, another screen): the next web access asks again. */
-    fun resetWebPermission() { webAllowedSessionId = null }
+    fun resetWebPermission() { webAllowedSessionId = null; brotherAllowedSessionId = null }
 
     /**
      * Stop button. Interrupts a running generation (the engine then rolls the turn back and the loop
@@ -165,7 +170,12 @@ class AgentController(
         val searchOn = settings.isWebSearchEnabled && toolManager.getTool("web_search") != null
         val alwaysSearch = searchOn && settings.webSearchMode == WebSearchMode.ALWAYS
         toolManager.syncExternalTools(settings.externalToolsJson)
-        val registered = toolManager.toolNames()
+        // The big brother is only offered when its server model exists and is not the one that is answering.
+        val brother = toolManager.getTool(BIG_BROTHER_TOOL_NAME) as? BigBrotherTool
+        brother?.serverId = settings.bigBrotherServerId
+        brother?.maxAnswerChars = settings.toolResultChars
+        val brotherServer = brother?.server()?.takeIf { it.path != engineController.loadedModel()?.path }
+        val registered = toolManager.toolNames().let { if (brotherServer != null) it else it - BIG_BROTHER_TOOL_NAME }
         val switchedOn = enabledToolNames(settings, registered, toolManager.externalToolNames())
         // Tools on request (see ToolGroups): request_tools is offered while any group is not switched on. The system
         // prompt names only the switched-on tools and request_tools, so it stays the same when a group is granted;
@@ -236,6 +246,30 @@ class AgentController(
             }
         }
 
+        // The big brother has its own question, once per message, and it shows the text that would be sent.
+        var brotherAsked = false
+        var brotherDenied = false
+        /** Same results as [askForWeb]. A no to the web in this message counts here, too. */
+        suspend fun askForBrother(args: List<String>): String? {
+            if (!askBeforeWeb) return null
+            if (webDenied || brotherDenied) return WEB_NO
+            if (brotherAllowedSessionId == request.sessionId || brotherAsked) return null
+            val handler = toolManager.questionHandler ?: return null
+            brotherAsked = true
+            val sent = args.mapNotNull { a -> runCatching { BigBrotherTool.messageOf(org.json.JSONObject(a)) }.getOrNull() }
+                .joinToString("\n\n").let { if (it.length > BROTHER_PREVIEW_CHARS) it.take(BROTHER_PREVIEW_CHARS) + "…" else it }
+            val question = t("May I ask {0}? This is sent:", brotherServer?.name.orEmpty()) + "\n\n" + sent
+            val yes = t("Yes, ask")
+            val always = t("Yes, always in this chat")
+            val no = t("No, answer without it")
+            return when (val answer = handler.ask(com.bigmoe.onedge.tools.UserQuestion(question, listOf(yes, always, no)))) {
+                yes -> null
+                always -> { brotherAllowedSessionId = request.sessionId; null }
+                null, no -> { brotherDenied = true; WEB_NO }
+                else -> answer
+            }
+        }
+
         val effective = resolved.history
         val turns = historyToTurns(effective).toMutableList()
         // Stored role and id of each turn that came from history, in step with the first turns of [turns]: what a
@@ -256,6 +290,7 @@ class AgentController(
         val webSeen = HashSet<String>()
         var webSearches = 0
         var pageReads = 0
+        var brotherCalls = 0
         var engineRound = 0
         var generatedTotal = 0
         // Tokens the engine held after the previous round (0 = unknown); the chat's last figure until a round finishes.
@@ -576,6 +611,17 @@ class AgentController(
                         "for it again."
                 }
             }
+            val brotherArgs = calls.filter { it.first == BIG_BROTHER_TOOL_NAME && it.first in enabledNames }.map { it.second }
+            val brotherBlock: String? = if (brotherArgs.isEmpty() || brotherCalls >= MAX_BROTHER_CALLS_PER_MESSAGE) null else {
+                when (val answer = askForBrother(brotherArgs)) {
+                    null -> null
+                    WEB_NO -> "Not run: the user does not want the larger model asked for this message. Answer from your " +
+                        "own knowledge and do not call $BIG_BROTHER_TOOL_NAME again."
+                    else -> "Not run. The user answered this directly instead of the larger model: \"$answer\". Use this as " +
+                        "the result; it is first-hand information from the user and takes precedence. Do not ask the larger " +
+                        "model for it again."
+                }
+            }
             // Decided in call order before anything runs (the reads below may run side by side): repeats and calls
             // over the web budget get a short note; page reads are capped to a share of the free context.
             val freeTokens = (engineController.loadedModel()?.nCtx ?: 0) - fin.stats.nPast
@@ -583,6 +629,7 @@ class AgentController(
             for (i in calls.indices) {
                 val (name, args) = calls[i]
                 if (name !in enabledNames || (webBlock != null && name in WEB_ACCESS_TOOL_NAMES)) continue
+                if (brotherBlock != null && name == BIG_BROTHER_TOOL_NAME) continue
                 val o = runCatching { org.json.JSONObject(args) }.getOrNull() ?: continue
                 when (name) {
                     "web_search" -> {
@@ -591,6 +638,14 @@ class AgentController(
                             key in webSeen -> NOTE_WEB_REPEAT
                             webSearches >= MAX_WEB_SEARCHES_PER_MESSAGE -> NOTE_WEB_BUDGET
                             else -> { webSeen.add(key); webSearches++; null }
+                        }
+                    }
+                    BIG_BROTHER_TOOL_NAME -> {
+                        val key = "b:" + BigBrotherTool.messageOf(o).lowercase()
+                        preset[i] = when {
+                            key in webSeen -> NOTE_WEB_REPEAT
+                            brotherCalls >= MAX_BROTHER_CALLS_PER_MESSAGE -> NOTE_BROTHER_BUDGET
+                            else -> { webSeen.add(key); brotherCalls++; null }
                         }
                     }
                     in WEB_PAGE_TOOL_NAMES -> {
@@ -615,6 +670,7 @@ class AgentController(
             }
             suspend fun runOne(name: String, args: String): String {
                 if (webBlock != null && name in WEB_ACCESS_TOOL_NAMES) return webBlock
+                if (brotherBlock != null && name == BIG_BROTHER_TOOL_NAME) return brotherBlock
                 if (name == "ask_user") askedThisTurn = true
                 live.trySend(AgentEvent.ToolStarted(name, args))
                 return when {
@@ -818,6 +874,11 @@ ${request.prompt}""".trim()
         const val SEARCH_QUERY_HISTORY_TURNS = 2
         const val MAX_WEB_SEARCHES_PER_MESSAGE = 2
         const val MAX_PAGE_READS_PER_MESSAGE = 3
+        /** Questions to the big brother per user message: one, and one to follow up. */
+        const val MAX_BROTHER_CALLS_PER_MESSAGE = 2
+        /** How much of the text for the big brother the permission question shows. */
+        private const val BROTHER_PREVIEW_CHARS = 1500
+        const val NOTE_BROTHER_BUDGET = "Not run: the larger model was already asked often enough for this message. Answer now with what you have."
         const val NOTE_WEB_REPEAT = "Not run: already done above in this message, the result is unchanged. Use it; do not repeat this call."
         const val NOTE_WEB_BUDGET = "Not run: the web budget of this message is used up. Answer now with what you have."
 
@@ -930,6 +991,7 @@ ${request.prompt}""".trim()
                 // Image search is independently switchable so it can be removed from the model's tool list.
                 if (settings.imageSearchEnabled) names.add("image_search")
                 if (settings.webSearchMode == WebSearchMode.AUTO) names.add("web_search")
+                if (settings.bigBrotherEnabled) names.add(BIG_BROTHER_TOOL_NAME)
             }
             return names.intersect(registered)
         }

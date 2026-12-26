@@ -36,11 +36,13 @@ data class RemoteServer(
 ) {
     val path: String get() = REMOTE_PREFIX + id
 
-    /** Endpoint for chat completions, tolerant of a base URL with or without /v1 and a trailing slash. */
+    /**
+     * Endpoint for chat completions, tolerant of a base URL with or without /v1 and a trailing slash. An address that
+     * already names its API version keeps it, e.g. Google's https://generativelanguage.googleapis.com/v1beta/openai.
+     */
     fun endpoint(suffix: String): String {
         val base = baseUrl.trim().trimEnd('/')
-        val v1 = if (base.endsWith("/v1")) base else "$base/v1"
-        return "$v1/$suffix"
+        return if (VERSIONED.containsMatchIn(base)) "$base/$suffix" else "$base/v1/$suffix"
     }
 
     fun toJson(): JSONObject = JSONObject()
@@ -50,6 +52,7 @@ data class RemoteServer(
 
     companion object {
         const val REMOTE_PREFIX = "remote:"
+        private val VERSIONED = Regex("/v\\d+[a-z0-9]*(/openai)?$")
 
         fun isRemotePath(path: String?): Boolean = path?.startsWith(REMOTE_PREFIX) == true
 

@@ -92,11 +92,12 @@ fun RemoteServersCard(viewModel: ModelViewModel) {
 }
 
 @Composable
-private fun RemoteServerDialog(
+internal fun RemoteServerDialog(
     initial: RemoteServer,
     isNew: Boolean,
     onSave: (RemoteServer) -> Unit,
-    onDelete: () -> Unit,
+    /** null = no Delete button (Settings: a model in use is only removed on the Models page). */
+    onDelete: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial.name) }
@@ -131,7 +132,7 @@ private fun RemoteServerDialog(
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(
-                    url, { url = it.trim() }, label = { Text("Base URL (…/v1)") }, singleLine = true,
+                    url, { url = it.trim() }, label = { Text("Base URL (…/v1 or …/v1beta/openai)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                 )
                 OutlinedTextField(
@@ -198,7 +199,7 @@ private fun RemoteServerDialog(
                     "The API key stays in the app and in your own OneDrive (sync); it is not part of the settings export.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!isNew) TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                if (!isNew && onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {

@@ -204,6 +204,7 @@ class AppContainer(private val context: Context) {
             registerTool(WebSearchTool())
             registerTool(ImageSearchTool())
             registerWebPageTools(this)
+            registerTool(com.bigmoe.onedge.tools.BigBrotherTool { id -> remoteServerStore.byId(id) })
             registerFileTools(this, workspace, artifactRepository)
             registerTool(com.bigmoe.onedge.tools.RequestToolsTool(this) { questionHandler })
             registerCodeTools(this, workspace, javaScriptRunner)

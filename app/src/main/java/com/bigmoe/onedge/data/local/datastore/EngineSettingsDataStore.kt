@@ -224,6 +224,10 @@ data class EngineSettings(
     val imageSearchEnabled: Boolean = true,
     /** Automatically search images after a web search and attach compact results to the conversation context. */
     val autoImageSearchAfterWebSearch: Boolean = false,
+    /** ask_big_brother: with web search on, the model may ask the larger server model [bigBrotherServerId]. */
+    val bigBrotherEnabled: Boolean = false,
+    /** Id of a RemoteServer (Models page); its address and API key stay there. Empty = none chosen. */
+    val bigBrotherServerId: String = "",
     val toolsFilesEnabled: Boolean = false,
     val toolsCodeEnabled: Boolean = false,
     /** Offline helpers: date/time, calculator, unit converter, random numbers, device status. */
@@ -472,6 +476,8 @@ class EngineSettingsDataStore(private val context: Context) {
         val INTERACTIVE_UI = booleanPreferencesKey("interactive_ui_enabled")
         val IMAGE_SEARCH_ENABLED = booleanPreferencesKey("image_search_enabled")
         val AUTO_IMAGE_SEARCH = booleanPreferencesKey("auto_image_search_after_web_search")
+        val BIG_BROTHER = booleanPreferencesKey("big_brother_enabled")
+        val BIG_BROTHER_SERVER = stringPreferencesKey("big_brother_server_id")
         val TOOLS_FILES = booleanPreferencesKey("tools_files")
         val TOOLS_CODE = booleanPreferencesKey("tools_code")
         val TOOLS_UTILITIES = booleanPreferencesKey("tools_utilities")
@@ -588,6 +594,8 @@ class EngineSettingsDataStore(private val context: Context) {
             interactiveUiEnabled = p[Keys.INTERACTIVE_UI] ?: d.interactiveUiEnabled,
             imageSearchEnabled = p[Keys.IMAGE_SEARCH_ENABLED] ?: d.imageSearchEnabled,
             autoImageSearchAfterWebSearch = p[Keys.AUTO_IMAGE_SEARCH] ?: d.autoImageSearchAfterWebSearch,
+            bigBrotherEnabled = p[Keys.BIG_BROTHER] ?: d.bigBrotherEnabled,
+            bigBrotherServerId = p[Keys.BIG_BROTHER_SERVER] ?: d.bigBrotherServerId,
             toolsFilesEnabled = p[Keys.TOOLS_FILES] ?: d.toolsFilesEnabled,
             toolsCodeEnabled = p[Keys.TOOLS_CODE] ?: d.toolsCodeEnabled,
             toolsUtilitiesEnabled = p[Keys.TOOLS_UTILITIES] ?: d.toolsUtilitiesEnabled,
@@ -790,6 +798,8 @@ class EngineSettingsDataStore(private val context: Context) {
     suspend fun updateInteractiveUiEnabled(v: Boolean) = set(Keys.INTERACTIVE_UI, v)
     suspend fun updateImageSearchEnabled(v: Boolean) = set(Keys.IMAGE_SEARCH_ENABLED, v)
     suspend fun updateAutoImageSearchAfterWebSearch(v: Boolean) = set(Keys.AUTO_IMAGE_SEARCH, v)
+    suspend fun updateBigBrotherEnabled(v: Boolean) = set(Keys.BIG_BROTHER, v)
+    suspend fun updateBigBrotherServerId(v: String) = set(Keys.BIG_BROTHER_SERVER, v)
     suspend fun updateToolsFilesEnabled(v: Boolean) = set(Keys.TOOLS_FILES, v)
     suspend fun updateToolsCodeEnabled(v: Boolean) = set(Keys.TOOLS_CODE, v)
     suspend fun updateToolsUtilitiesEnabled(v: Boolean) = set(Keys.TOOLS_UTILITIES, v)

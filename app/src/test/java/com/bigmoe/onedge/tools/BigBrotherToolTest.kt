@@ -1,0 +1,109 @@
+package com.bigmoe.onedge.tools
+
+import com.bigmoe.onedge.core.RemoteServer
+import com.bigmoe.onedge.testutil.HttpServer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.net.InetSocketAddress
+
+/** Talks to a real local HTTP server, like WebSearchToolTest. */
+class BigBrotherToolTest {
+
+    private lateinit var server: HttpServer
+    private var path = ""
+    private var auth: String? = null
+    private var sent = ""
+    private var status = 200
+    private var delayMs = 0L
+    private var body = """{"choices":[{"message":{"role":"assistant","content":"<think>hm</think>\n42"}}]}"""
+
+    @Before
+    fun start() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            path = ex.requestURI.path
+            auth = ex.requestHeaders.getFirst("Authorization")
+            sent = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            Thread.sleep(delayMs)
+            val bytes = body.toByteArray()
+            ex.sendResponseHeaders(status, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+    }
+
+    @After
+    fun stop() = server.stop(0)
+
+    private fun tool() = BigBrotherTool { id ->
+        RemoteServer(id = id, name = "Big", baseUrl = "http://127.0.0.1:${server.address.port}/v1beta/openai/", apiKey = "KEY", model = "big-1")
+    }.apply { serverId = "b" }
+
+    private fun args(question: String, context: String = "") = JSONObject().put("question", question).put("context", context)
+
+    private fun errorOf(block: suspend () -> Unit): String = runBlocking {
+        try { block(); "" } catch (e: ToolInputException) { e.message.orEmpty() }
+    }
+
+    @Test
+    fun sendsOnlyWhatTheModelWroteAndReturnsTheAnswer() = runBlocking {
+        val r = tool().execute(args("How much?", "a = 6, b = 7"))
+        assertTrue(r, r.endsWith("\n\n42"))
+        assertTrue(r.contains("big-1"))
+        assertEquals("/v1beta/openai/chat/completions", path)
+        assertEquals("Bearer KEY", auth)
+        val o = JSONObject(sent)
+        // Cloud APIs refuse fields they do not know.
+        assertEquals(setOf("model", "messages"), o.keys().asSequence().toSet())
+        assertEquals(2, o.getJSONArray("messages").length())
+        assertEquals("How much?\n\na = 6, b = 7", o.getJSONArray("messages").getJSONObject(1).getString("content"))
+    }
+
+    @Test
+    fun errorsSayWhatHappenedAndToGoOnAlone() {
+        status = 429
+        body = """[{"error":{"code":429,"message":"Quota exceeded"}}]"""
+        val quota = errorOf { tool().execute(args("q")) }
+        assertTrue(quota, quota.contains("429") && quota.contains("Quota exceeded") && quota.contains("own knowledge"))
+        status = 200
+        body = """{"choices":[{"message":{"content":null}}]}"""
+        assertTrue(errorOf { tool().execute(args("q")) }.contains("empty answer"))
+        assertTrue(errorOf { tool().execute(args(" ")) }.contains("empty"))
+        assertTrue(errorOf { BigBrotherTool { null }.apply { serverId = "gone" }.execute(args("q")) }.contains("no larger model"))
+    }
+
+    @Test
+    fun cancellingClosesTheConnectionAtOnce() = runBlocking {
+        delayMs = 4_000
+        val started = System.currentTimeMillis()
+        val call = async { tool().execute(args("q")) }
+        delay(500)
+        call.cancelAndJoin()
+        assertTrue("took ${System.currentTimeMillis() - started} ms", System.currentTimeMillis() - started < 2_500)
+    }
+
+    @Test
+    fun noServerWithoutAChoice() {
+        assertNull(BigBrotherTool { error("not asked") }.server())
+        assertFalse(BigBrotherTool.messageOf(args("q")).contains("\n"))
+    }
+
+    @Test
+    fun baseUrlKeepsTheVersionItNames() {
+        fun url(base: String) = RemoteServer(name = "s", baseUrl = base).endpoint("models")
+        assertEquals("http://pc:8080/v1/models", url("http://pc:8080"))
+        assertEquals("http://pc:8080/v1/models", url("http://pc:8080/v1/"))
+        assertEquals("https://openrouter.ai/api/v1/models", url("https://openrouter.ai/api/v1"))
+        assertEquals("https://g.example/v1beta/openai/models", url("https://g.example/v1beta/openai/"))
+    }
+}

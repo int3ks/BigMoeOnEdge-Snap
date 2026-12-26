@@ -37,6 +37,8 @@ OPEN_IDEAS.md. These are the standing rules behind it.
 - Dictation only fills the input field (no auto-send); read-aloud per button; Google online recognition is allowed.
   A conversation mode (speak → read aloud → mic on) may come later.
 - Server models via OpenAI-compatible API, with built-in wake-on-LAN, so one model needs only one entry.
+- Big brother (a larger model over the API) is a sub-function of web search, no button of its own; the local model decides
+  when to ask and what the larger one needs; the user is asked first, as for the web.
 - Agent: be sparing with web search/page fetches; tool actions take one collapsible line in the chat.
 
 ## Housekeeping
