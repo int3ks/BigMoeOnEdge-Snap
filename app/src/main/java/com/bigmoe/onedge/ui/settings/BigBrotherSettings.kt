@@ -115,13 +115,13 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
             Hint("Any OpenAI-compatible address works, for example a PC with llama-server, OpenAI, OpenRouter or Google (https://generativelanguage.googleapis.com/v1beta/openai). Cloud services also need an API key and the model name.")
             KeyGuide(
                 t("How to get a Google API key"), "https://aistudio.google.com/apikey",
-                onEnter = { editing = RemoteServer(name = "Gemini", baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", model = "gemini-3.8-flash") }
+                onEnter = { editing = RemoteServer(name = "Gemini", baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", model = "gemini-3.5-flash-lite") }
             ) {
                 Hint("1. Tap \"Open key page\" (aistudio.google.com/apikey) and sign in with your Google account. You must be 18 or older.")
                 Hint("2. Accept the terms. New users then get a project and a key automatically.")
                 Hint("3. No key in the list? Tap \"Create API key\" and choose the project.")
                 Hint("4. Copy the key, come back, tap \"Enter key\", paste it and save. Address and model are already filled in.")
-                Hint("Google's free models are often overloaded and then do not answer at all. A second entry with the same key and the model gemini-3.5-flash-lite can help.")
+                Hint("The model filled in is the small, quick one (gemini-3.5-flash-lite). gemini-3.8-flash knows more, but with a free account it is often overloaded and then takes minutes or does not answer. Test shows how long each one needs.")
                 Hint("Your limits: aistudio.google.com/rate-limit. Daily limits start again at midnight Pacific time.")
             }
             Hint("Treat a key like a password: do not share it and do not post it in screenshots. Limits and costs depend on your account with the provider. \"HTTP 429\" means a limit is reached for now.")
