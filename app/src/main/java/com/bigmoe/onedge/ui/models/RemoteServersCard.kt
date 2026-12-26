@@ -96,9 +96,10 @@ internal fun RemoteServerDialog(
     initial: RemoteServer,
     isNew: Boolean,
     onSave: (RemoteServer) -> Unit,
-    /** null = no Delete button (Settings: a model in use is only removed on the Models page). */
-    onDelete: (() -> Unit)?,
-    onDismiss: () -> Unit
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    /** For the big brother list: no context size and no Wake-on-LAN (it never wakes a machine). */
+    bigBrother: Boolean = false
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var url by remember { mutableStateOf(initial.baseUrl) }
@@ -124,7 +125,12 @@ internal fun RemoteServerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Add server model" else "Edit server model") },
+        title = {
+            Text(
+                if (bigBrother) { if (isNew) t("Add larger model") else t("Edit larger model") }
+                else if (isNew) "Add server model" else "Edit server model"
+            )
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -140,16 +146,16 @@ internal fun RemoteServerDialog(
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(model, { model = it.trim() }, label = { Text("Model name (optional)") }, singleLine = true)
-                OutlinedTextField(
+                if (!bigBrother) OutlinedTextField(
                     ctx, { ctx = it.filter(Char::isDigit) }, label = { Text("Context size (tokens)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
-                com.bigmoe.onedge.ui.common.Tip("Wake-on-LAN and other extra settings") {
+                if (!bigBrother) com.bigmoe.onedge.ui.common.Tip("Wake-on-LAN and other extra settings") {
                     TextButton(onClick = { advanced = !advanced }) {
                         Text((if (advanced) "▾ " else "▸ ") + t("Advanced: Wake-on-LAN"))
                     }
                 }
-                if (advanced) {
+                if (advanced && !bigBrother) {
                     Text(
                         t("Wakes the machine when the server does not answer: magic packets go to its IP (ports 9 and 7), to the LAN broadcast and, if set, to the external address. Then the app waits until the server answers."),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -196,10 +202,11 @@ internal fun RemoteServerDialog(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "The API key stays in the app and in your own OneDrive (sync); it is not part of the settings export.",
+                    if (bigBrother) t("The API key stays in the app; it is not synced and not part of the settings export.")
+                    else "The API key stays in the app and in your own OneDrive (sync); it is not part of the settings export.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!isNew && onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                if (!isNew) TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {

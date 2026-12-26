@@ -36,6 +36,8 @@ data class RemoteServer(
 ) {
     val path: String get() = REMOTE_PREFIX + id
 
+    val isGoogle: Boolean get() = "//generativelanguage.googleapis.com/" in baseUrl
+
     /**
      * Endpoint for chat completions, tolerant of a base URL with or without /v1 and a trailing slash. An address that
      * already names its API version keeps it, e.g. Google's https://generativelanguage.googleapis.com/v1beta/openai.
@@ -98,6 +100,9 @@ class RemoteServerStore(private val file: File) {
         if (i >= 0) list[i] = server else list.add(server)
         write(list, System.currentTimeMillis())
     }
+
+    @Synchronized
+    fun addAll(servers: List<RemoteServer>) = write(_servers.value + servers, System.currentTimeMillis())
 
     @Synchronized
     fun delete(id: String) = write(_servers.value.filterNot { it.id == id }, System.currentTimeMillis())

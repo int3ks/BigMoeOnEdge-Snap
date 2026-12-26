@@ -63,7 +63,7 @@ class BigBrotherToolTest {
         assertEquals("Bearer KEY", auth)
         val o = JSONObject(sent)
         // Cloud APIs refuse fields they do not know.
-        assertEquals(setOf("model", "messages"), o.keys().asSequence().toSet())
+        assertEquals(setOf("model", "messages", "stream"), o.keys().asSequence().toSet())
         assertEquals(2, o.getJSONArray("messages").length())
         assertEquals("How much is 6 * 7?", o.getJSONArray("messages").getJSONObject(1).getString("content"))
     }
@@ -112,10 +112,37 @@ class BigBrotherToolTest {
 
     @Test
     fun pauseTakesTheTimeTheServerNames() {
-        assertEquals(60_000L, BigBrotherTool.pauseFor(429, "60", ""))
-        assertEquals(34_000L, BigBrotherTool.pauseFor(429, null, """{"retryDelay": "34s"}"""))
-        assertEquals(600_000L, BigBrotherTool.pauseFor(503, null, ""))
-        assertEquals("a wrong key is a mistake, not a limit", 0L, BigBrotherTool.pauseFor(401, null, ""))
+        assertEquals(60_000L, BigBrotherClient.pauseFor(429, "60", ""))
+        assertEquals(34_000L, BigBrotherClient.pauseFor(429, null, """{"retryDelay": "34s"}"""))
+        assertEquals(600_000L, BigBrotherClient.pauseFor(503, null, ""))
+        assertEquals("a wrong key is a mistake, not a limit", 0L, BigBrotherClient.pauseFor(401, null, ""))
+    }
+
+    @Test
+    fun aStreamedAnswerShowsWhatHappensAndEndsAtItsLimit() = runBlocking {
+        fun delta(json: String) = "data: {\"choices\":[{\"delta\":$json}]}\n\n"
+        body = ": hi\n\n" + delta("""{"role":"assistant","content":null,"reasoning":"hm"}""") + delta("""{"content":"Forty"}""") +
+            delta("""{"content":"-two."}""") + "data: [DONE]\n\n"
+        val lines = ArrayList<String>()
+        val r = tool().execute(args("q"), ToolContext("s", "m") { lines.add(it) })
+        assertTrue(r, r.startsWith("Larger model (Big): Forty-two.\n"))
+        assertTrue(lines.toString(), lines.any { "connecting" in it } && lines.any { "waiting at most 30" in it } && lines.any { "thinking" in it } && lines.any { "Forty" in it })
+        body = delta("""{"content":"${"word ".repeat(400)}"}""")
+        assertTrue(BigBrotherClient.ask(tool().servers().single(), "q", 100).length < 130)
+        body = "data: {\"error\":{\"code\":503,\"message\":\"busy\"}}\n\n"
+        assertTrue(errorOf { tool().execute(args("q")) }.contains("overloaded"))
+    }
+
+    @Test
+    fun aSilentServerIsGivenUpAndAWrongKeyIsNamed() = runBlocking {
+        delayMs = 1_500
+        val silent = try { BigBrotherClient.ask(tool().servers().single(), "q", 100, silenceMs = 300); "" } catch (e: ServerFailure) { e.message.orEmpty() }
+        assertTrue(silent, silent.startsWith("no answer within"))
+        assertTrue(BigBrotherClient.httpError(400, """[{"error":{"code":400,"message":"Please pass a valid API key"}}]""").startsWith("API key refused"))
+        // Only Google is asked for less thinking.
+        fun effort(url: String, model: String) = BigBrotherClient.requestBody(RemoteServer(name = "s", baseUrl = url, model = model), "q", 100).has("reasoning_effort")
+        assertTrue(effort("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash"))
+        assertFalse(effort("http://pc:8080", "x"))
     }
 
     @Test
@@ -131,18 +158,18 @@ class BigBrotherToolTest {
     @Test
     fun noServerWithoutAChoice() {
         assertTrue(BigBrotherTool { error("not asked") }.servers().isEmpty())
-        assertNull(BigBrotherTool.answerOf("""{"error":{"message":"x"}}"""))
+        assertNull(BigBrotherClient.answerOf("""{"error":{"message":"x"}}"""))
     }
 
     @Test
     fun aLongAnswerIsCutAtASentenceOrAWord() {
-        assertEquals("Short.", BigBrotherTool.clip("Short.", 100))
+        assertEquals("Short.", BigBrotherClient.clip("Short.", 100))
         val sentences = "This is a sentence of forty characters. ".repeat(10)
-        val cut = BigBrotherTool.clip(sentences, 100)
+        val cut = BigBrotherClient.clip(sentences, 100)
         assertTrue(cut, cut.length <= 125 && cut.endsWith("characters."))
-        val words = BigBrotherTool.clip("word ".repeat(100), 100)
+        val words = BigBrotherClient.clip("word ".repeat(100), 100)
         assertTrue(words, words.length <= 127 && words.endsWith("word …"))
-        assertFalse(BigBrotherTool.clip("x".repeat(500), 100).length > 127)
+        assertFalse(BigBrotherClient.clip("x".repeat(500), 100).length > 127)
     }
 
     @Test

@@ -40,6 +40,7 @@ OPEN_IDEAS.md. These are the standing rules behind it.
 - Big brother (a larger model over the API) is a sub-function of web search, no button of its own; the local model decides
   when to ask and what the larger one needs; the user is asked first, as for the web.
   It must be fast: one sentence out, the shortest useful answer back; never let either grow.
+  Its servers are entered in its own settings; the Models page's are never offered there, and no PC is woken for a question.
 - Agent: be sparing with web search/page fetches; tool actions take one collapsible line in the chat.
 
 ## Housekeeping

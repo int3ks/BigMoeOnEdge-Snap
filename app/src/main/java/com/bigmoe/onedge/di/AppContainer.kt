@@ -112,6 +112,16 @@ class AppContainer(private val context: Context) {
     }
 
     /** Server models (OpenAI-compatible API); app-private file, synced only to the user's own OneDrive. */
+    /**
+     * The larger models for ask_big_brother, apart from the server models of the Models page (never mixed: a PC there
+     * must not be asked for a single question). 8.23 kept both in one list: its Google entries are copied once.
+     */
+    val bigBrotherStore: com.bigmoe.onedge.core.RemoteServerStore by lazy {
+        val file = File(context.applicationContext.filesDir, "big_brothers.json")
+        val first = !file.exists()
+        com.bigmoe.onedge.core.RemoteServerStore(file).also { if (first) it.addAll(remoteServerStore.servers.value.filter { s -> s.isGoogle }) }
+    }
+
     val remoteServerStore: com.bigmoe.onedge.core.RemoteServerStore by lazy {
         com.bigmoe.onedge.core.RemoteServerStore(File(context.applicationContext.filesDir, "remote_servers.json"))
     }
@@ -204,7 +214,7 @@ class AppContainer(private val context: Context) {
             registerTool(WebSearchTool())
             registerTool(ImageSearchTool())
             registerWebPageTools(this)
-            registerTool(com.bigmoe.onedge.tools.BigBrotherTool { id -> remoteServerStore.byId(id) })
+            registerTool(com.bigmoe.onedge.tools.BigBrotherTool { id -> bigBrotherStore.byId(id) })
             registerFileTools(this, workspace, artifactRepository)
             registerTool(com.bigmoe.onedge.tools.RequestToolsTool(this) { questionHandler })
             registerCodeTools(this, workspace, javaScriptRunner)

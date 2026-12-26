@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -24,23 +27,41 @@ import com.bigmoe.onedge.OnEdgeApplication
 import com.bigmoe.onedge.core.RemoteServer
 import com.bigmoe.onedge.core.t
 import com.bigmoe.onedge.data.local.datastore.EngineSettings
+import com.bigmoe.onedge.tools.BigBrotherClient
+import com.bigmoe.onedge.tools.ServerFailure
 import com.bigmoe.onedge.ui.common.Tip
 import com.bigmoe.onedge.ui.models.RemoteServerDialog
+import kotlinx.coroutines.launch
 
 /**
- * Settings → Web search → Big brother: may the model ask a larger one (tools/BigBrotherTool), and which ones, in
- * which order. The choices are the server models of the Models page, so address, API key and Wake-on-LAN are kept in one place.
+ * Settings → Web search → Big brother: may the model ask a larger one (tools/BigBrotherTool), and which ones, in which
+ * order. They have a list of their own; the server models of the Models page do not appear here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsViewModel) {
     val context = LocalContext.current
-    val store = remember { (context.applicationContext as OnEdgeApplication).container.remoteServerStore }
+    val store = remember { (context.applicationContext as OnEdgeApplication).container.bigBrotherStore }
     val servers by store.servers.collectAsState()
-    // In the order they are asked; entries deleted on the Models page drop out.
+    // In the order they are asked; ids without an entry in this list drop out.
     val chosen = settings.bigBrotherServerIds.mapNotNull { id -> servers.firstOrNull { it.id == id } }
     fun choose(list: List<RemoteServer>) = viewModel.updateBigBrotherServerIds(list.map { it.id })
     var editing by remember { mutableStateOf<RemoteServer?>(null) }
+    val scope = rememberCoroutineScope()
+    /** Entry id to the result line of its test. */
+    val results = remember { mutableStateMapOf<String, String>() }
+    fun test(server: RemoteServer) {
+        scope.launch {
+            val started = System.currentTimeMillis()
+            results[server.id] = t("Testing…")
+            results[server.id] = try {
+                val answer = BigBrotherClient.ask(server, "Hello! Greet me in one short sentence.", 100) { results[server.id] = it }
+                "✓ " + t("Answers after {0} s:", "%.1f".format((System.currentTimeMillis() - started) / 1000.0)) + " " + answer
+            } catch (e: ServerFailure) {
+                "✗ " + e.message
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SwitchRow(
@@ -66,14 +87,23 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
                                 choose(chosen.toMutableList().apply { add(place - 1, removeAt(place)) })
                             }) { Text("↑") }
                         }
-                        Tip("Change address, API key or model name") {
+                        Tip("Change address, API key or model name, or delete it") {
                             TextButton(onClick = { editing = server }) { Text(t("Edit")) }
                         }
+                        Tip("Says hello to this model and shows whether it answers, and why not") {
+                            TextButton(onClick = { test(server) }) { Text(t("Test")) }
+                        }
+                    }
+                    results[server.id]?.let {
+                        Text(
+                            it, style = MaterialTheme.typography.labelMedium,
+                            color = if (it.startsWith("✗")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                        )
                     }
                 }
             }
-            Tip("Add a server model: address, API key and model name") {
-                OutlinedButton(onClick = { editing = RemoteServer(name = "Big brother", baseUrl = "https://") }) { Text(t("Add server model")) }
+            Tip("Add a larger model: address, API key and model name") {
+                OutlinedButton(onClick = { editing = RemoteServer(name = "Big brother", baseUrl = "https://") }) { Text(t("Add larger model")) }
             }
             Tip("How much the larger model may answer; the model on this device has to read all of it") {
                 ChoiceSetting(
@@ -91,19 +121,11 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
                 Hint("2. Accept the terms. New users then get a project and a key automatically.")
                 Hint("3. No key in the list? Tap \"Create API key\" and choose the project.")
                 Hint("4. Copy the key, come back, tap \"Enter key\", paste it and save. Address and model are already filled in.")
+                Hint("Google's free models are often overloaded and then do not answer at all. A second entry with the same key and the model gemini-3.5-flash-lite can help.")
                 Hint("Your limits: aistudio.google.com/rate-limit. Daily limits start again at midnight Pacific time.")
             }
-            KeyGuide(
-                t("How to get a Groq API key"), "https://console.groq.com/keys",
-                onEnter = { editing = RemoteServer(name = "Groq", baseUrl = "https://api.groq.com/openai/v1", model = "openai/gpt-oss-120b") }
-            ) {
-                Hint("Groq (with q, not Grok) runs open models very fast.")
-                Hint("1. Tap \"Open key page\" (console.groq.com/keys) and sign in or create an account.")
-                Hint("2. Create a new API key there and give it any name.")
-                Hint("3. Copy the key right away, come back, tap \"Enter key\", paste it and save. Address and model are already filled in.")
-                Hint("Your limits are on the limits page of your Groq account.")
-            }
             Hint("Treat a key like a password: do not share it and do not post it in screenshots. Limits and costs depend on your account with the provider. \"HTTP 429\" means a limit is reached for now.")
+            Hint("The server models of the Models page are not used here. To use a PC as big brother, add it here, too; it is never woken for a question, and skipped while it is off.")
             Hint("The question leaves the device. With \"Ask before the web\" on (wrench menu in the chat), you see the text and allow it first.")
         }
     }
@@ -117,10 +139,12 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
                 val isNew = store.byId(it.id) == null
                 store.save(it)
                 if (isNew) choose(chosen + it)
+                test(it)
                 editing = null
             },
-            onDelete = null,
-            onDismiss = { editing = null }
+            onDelete = { store.delete(current.id); results.remove(current.id); editing = null },
+            onDismiss = { editing = null },
+            bigBrother = true
         )
     }
 }
