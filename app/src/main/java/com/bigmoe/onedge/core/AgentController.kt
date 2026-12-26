@@ -173,7 +173,7 @@ class AgentController(
         // The big brother is only offered when its server model exists and is not the one that is answering.
         val brother = toolManager.getTool(BIG_BROTHER_TOOL_NAME) as? BigBrotherTool
         brother?.serverId = settings.bigBrotherServerId
-        brother?.maxAnswerChars = settings.toolResultChars
+        brother?.maxAnswerChars = settings.bigBrotherAnswerChars
         val brotherServer = brother?.server()?.takeIf { it.path != engineController.loadedModel()?.path }
         val registered = toolManager.toolNames().let { if (brotherServer != null) it else it - BIG_BROTHER_TOOL_NAME }
         val switchedOn = enabledToolNames(settings, registered, toolManager.externalToolNames())
@@ -208,7 +208,10 @@ class AgentController(
         // Lazy tool-call grammar over the tools the model may call this turn (the engine decides per round whether
         // it applies: not when the model is expected to reason first).
         fun grammarFor(names: Set<String>) = if (settings.toolCallGrammar && toolsEnabled) {
-            com.bigmoe.onedge.parser.ToolGrammar.build(names, MAX_CALLS_PER_ROUND)
+            com.bigmoe.onedge.parser.ToolGrammar.build(
+                names, MAX_CALLS_PER_ROUND,
+                mapOf(BIG_BROTHER_TOOL_NAME to ("question" to BigBrotherTool.MAX_QUESTION_CHARS))
+            )
         } else ""
         var toolGrammar = grammarFor(enabledNames)
         val toolPrompt = toolManager.getToolsDescriptionPrompt(promptNames)

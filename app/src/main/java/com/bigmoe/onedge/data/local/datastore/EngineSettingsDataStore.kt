@@ -228,6 +228,8 @@ data class EngineSettings(
     val bigBrotherEnabled: Boolean = false,
     /** Id of a RemoteServer (Models page); its address and API key stay there. Empty = none chosen. */
     val bigBrotherServerId: String = "",
+    /** Length asked of its answer, in characters. The local model has to read all of it, so it is short. */
+    val bigBrotherAnswerChars: Int = 250,
     val toolsFilesEnabled: Boolean = false,
     val toolsCodeEnabled: Boolean = false,
     /** Offline helpers: date/time, calculator, unit converter, random numbers, device status. */
@@ -478,6 +480,7 @@ class EngineSettingsDataStore(private val context: Context) {
         val AUTO_IMAGE_SEARCH = booleanPreferencesKey("auto_image_search_after_web_search")
         val BIG_BROTHER = booleanPreferencesKey("big_brother_enabled")
         val BIG_BROTHER_SERVER = stringPreferencesKey("big_brother_server_id")
+        val BIG_BROTHER_CHARS = intPreferencesKey("big_brother_answer_chars")
         val TOOLS_FILES = booleanPreferencesKey("tools_files")
         val TOOLS_CODE = booleanPreferencesKey("tools_code")
         val TOOLS_UTILITIES = booleanPreferencesKey("tools_utilities")
@@ -596,6 +599,7 @@ class EngineSettingsDataStore(private val context: Context) {
             autoImageSearchAfterWebSearch = p[Keys.AUTO_IMAGE_SEARCH] ?: d.autoImageSearchAfterWebSearch,
             bigBrotherEnabled = p[Keys.BIG_BROTHER] ?: d.bigBrotherEnabled,
             bigBrotherServerId = p[Keys.BIG_BROTHER_SERVER] ?: d.bigBrotherServerId,
+            bigBrotherAnswerChars = p[Keys.BIG_BROTHER_CHARS] ?: d.bigBrotherAnswerChars,
             toolsFilesEnabled = p[Keys.TOOLS_FILES] ?: d.toolsFilesEnabled,
             toolsCodeEnabled = p[Keys.TOOLS_CODE] ?: d.toolsCodeEnabled,
             toolsUtilitiesEnabled = p[Keys.TOOLS_UTILITIES] ?: d.toolsUtilitiesEnabled,
@@ -800,6 +804,7 @@ class EngineSettingsDataStore(private val context: Context) {
     suspend fun updateAutoImageSearchAfterWebSearch(v: Boolean) = set(Keys.AUTO_IMAGE_SEARCH, v)
     suspend fun updateBigBrotherEnabled(v: Boolean) = set(Keys.BIG_BROTHER, v)
     suspend fun updateBigBrotherServerId(v: String) = set(Keys.BIG_BROTHER_SERVER, v)
+    suspend fun updateBigBrotherAnswerChars(v: Int) = set(Keys.BIG_BROTHER_CHARS, v)
     suspend fun updateToolsFilesEnabled(v: Boolean) = set(Keys.TOOLS_FILES, v)
     suspend fun updateToolsCodeEnabled(v: Boolean) = set(Keys.TOOLS_CODE, v)
     suspend fun updateToolsUtilitiesEnabled(v: Boolean) = set(Keys.TOOLS_UTILITIES, v)

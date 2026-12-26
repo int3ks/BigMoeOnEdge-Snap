@@ -49,7 +49,7 @@ class BigBrotherToolTest {
         RemoteServer(id = id, name = "Big", baseUrl = "http://127.0.0.1:${server.address.port}/v1beta/openai/", apiKey = "KEY", model = "big-1")
     }.apply { serverId = "b" }
 
-    private fun args(question: String, context: String = "") = JSONObject().put("question", question).put("context", context)
+    private fun args(question: String) = JSONObject().put("question", question)
 
     private fun errorOf(block: suspend () -> Unit): String = runBlocking {
         try { block(); "" } catch (e: ToolInputException) { e.message.orEmpty() }
@@ -57,16 +57,15 @@ class BigBrotherToolTest {
 
     @Test
     fun sendsOnlyWhatTheModelWroteAndReturnsTheAnswer() = runBlocking {
-        val r = tool().execute(args("How much?", "a = 6, b = 7"))
-        assertTrue(r, r.endsWith("\n\n42"))
-        assertTrue(r.contains("big-1"))
+        val r = tool().execute(args("How much is 6 * 7?"))
+        assertTrue(r, r.startsWith("Larger model: 42\n"))
         assertEquals("/v1beta/openai/chat/completions", path)
         assertEquals("Bearer KEY", auth)
         val o = JSONObject(sent)
         // Cloud APIs refuse fields they do not know.
         assertEquals(setOf("model", "messages"), o.keys().asSequence().toSet())
         assertEquals(2, o.getJSONArray("messages").length())
-        assertEquals("How much?\n\na = 6, b = 7", o.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertEquals("How much is 6 * 7?", o.getJSONArray("messages").getJSONObject(1).getString("content"))
     }
 
     @Test
@@ -95,7 +94,17 @@ class BigBrotherToolTest {
     @Test
     fun noServerWithoutAChoice() {
         assertNull(BigBrotherTool { error("not asked") }.server())
-        assertFalse(BigBrotherTool.messageOf(args("q")).contains("\n"))
+    }
+
+    @Test
+    fun aLongAnswerIsCutAtASentenceOrAWord() {
+        assertEquals("Short.", BigBrotherTool.clip("Short.", 100))
+        val sentences = "This is a sentence of forty characters. ".repeat(10)
+        val cut = BigBrotherTool.clip(sentences, 100)
+        assertTrue(cut, cut.length <= 125 && cut.endsWith("characters."))
+        val words = BigBrotherTool.clip("word ".repeat(100), 100)
+        assertTrue(words, words.length <= 127 && words.endsWith("word …"))
+        assertFalse(BigBrotherTool.clip("x".repeat(500), 100).length > 127)
     }
 
     @Test

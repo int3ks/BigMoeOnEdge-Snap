@@ -35,7 +35,7 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SwitchRow(
             "Big brother: ask a larger model",
-            "While web search is on, the model may ask a larger model when a question is too hard for it. It decides itself when to ask and what the other one needs to know.",
+            "While web search is on, the model may ask a larger model when a question is too hard for it. It decides itself when to ask and puts what matters into one sentence.",
             settings.bigBrotherEnabled
         ) { viewModel.updateBigBrotherEnabled(it) }
         if (settings.bigBrotherEnabled) {
@@ -55,6 +55,13 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
                 if (chosen != null) Tip("Change address, API key or model name of the chosen server model") {
                     OutlinedButton(onClick = { editing = chosen }) { Text(t("Edit")) }
                 }
+            }
+            Tip("How much the larger model may answer; the model on this device has to read all of it") {
+                ChoiceSetting(
+                    "Answer length",
+                    listOf(100 to "A few words (fastest)", 250 to "One or two sentences", 700 to "A short paragraph (slower)"),
+                    selected = settings.bigBrotherAnswerChars
+                ) { viewModel.updateBigBrotherAnswerChars(it) }
             }
             Hint("Any OpenAI-compatible address works, for example a PC with llama-server, OpenAI, OpenRouter or Google (https://generativelanguage.googleapis.com/v1beta/openai). Cloud services also need an API key and the model name.")
             Hint("The question leaves the device. With \"Ask before the web\" on (wrench menu in the chat), you see the text and allow it first.")

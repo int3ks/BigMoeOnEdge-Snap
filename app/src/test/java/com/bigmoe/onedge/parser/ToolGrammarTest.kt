@@ -17,6 +17,17 @@ class ToolGrammarTest {
     }
 
     @Test
+    fun aShortToolHasOnlyItsOneArgumentWithALimit() {
+        val short = mapOf("ask" to ("question" to 240))
+        val g = ToolGrammar.build(listOf("read_file", "ask"), 2, short)
+        assertTrue(g, g.contains("( any | short0 )"))
+        assertTrue(g, g.contains("name ::= \"\\\"read_file\\\"\"\n"))
+        assertTrue(g, g.contains("char{1,240}"))
+        assertFalse("no name rule without other tools", ToolGrammar.build(listOf("ask"), 2, short).contains("name ::="))
+        assertEquals(ToolGrammar.build(listOf("read_file"), 2), ToolGrammar.build(listOf("read_file"), 2, short))
+    }
+
+    @Test
     fun skipsUnsafeNamesAndIsEmptyWithoutTools() {
         val g = ToolGrammar.build(listOf("ok_tool", "bad name", "quote\"", ""), maxCalls = 1)
         assertTrue(g.contains("name ::= \"\\\"ok_tool\\\"\"\n"))

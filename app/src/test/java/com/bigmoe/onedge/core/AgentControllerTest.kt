@@ -345,7 +345,7 @@ class AgentControllerTest {
         assertTrue(AgentController.enabledToolNames(always, registered).contains("read_webpage"))
     }
 
-    private val brotherCall = """<tool_call>{"name":"ask_big_brother","arguments":{"question":"Why?","context":"C"}}</tool_call>"""
+    private val brotherCall = """<tool_call>{"name":"ask_big_brother","arguments":{"question":"Why?"}}</tool_call>"""
 
     /** The model asks the big brother once, then answers. Returns the question the user saw and the engine's calls. */
     private suspend fun askBrother(scope: TestScope, s: EngineSettings, answer: String?): Pair<List<String>, Env> {
@@ -367,7 +367,7 @@ class AgentControllerTest {
     fun bigBrotherAsksFirstShowsTheTextAndRespectsANo() = runTest {
         val s = withSearch.copy(bigBrotherEnabled = true, bigBrotherServerId = "b", toolsAskUserEnabled = true)
         val (asked, e) = askBrother(this, s, null)
-        assertTrue(asked.single(), asked.single().contains("Big") && asked.single().endsWith("Why?\n\nC"))
+        assertTrue(asked.single(), asked.single().contains("Big") && asked.single().endsWith("Why?"))
         assertTrue(e.fake.calls[1].prompt.contains("does not want the larger model"))
 
         val (_, allowed) = askBrother(this, s, "Yes, ask")

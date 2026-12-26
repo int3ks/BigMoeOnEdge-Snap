@@ -27,9 +27,14 @@ object ToolGrammar {
 
     /**
      * The grammar for [toolNames] (the tools enabled this turn) and at most [maxCalls] calls per answer, or "" when
-     * no usable name is left (then no grammar is applied at all).
+     * no usable name is left (then no grammar is applied at all). A tool in [shortArgs] (tool to its only argument and
+     * that text's longest length) gets a rule of its own: the engine then ends the text at that length, whatever the
+     * model would still write, because every character costs decode time.
      */
-    fun build(toolNames: Collection<String>, maxCalls: Int): String {
+    fun build(toolNames: Collection<String>, maxCalls: Int, shortArgs: Map<String, Pair<String, Int>> = emptyMap()): String {
+        val usable = toolNames.filter { NAME_OK.matches(it) }.distinct().sorted()
+        val short = usable.filter { it in shortArgs }
+        if (short.isNotEmpty()) return buildWithShort(usable - short.toSet(), short.associateWith { shortArgs.getValue(it) }, maxCalls)
         val names = toolNames.filter { NAME_OK.matches(it) }.distinct().sorted()
         if (names.isEmpty()) return ""
         val extra = (maxCalls - 1).coerceIn(0, 15)
@@ -39,6 +44,26 @@ object ToolGrammar {
             append("call ::= \"").append(ToolProtocol.CALL_OPEN).append("\" ws \"{\" ws \"\\\"name\\\"\" ws \":\" ws name ws \",\" ws ")
             append("\"\\\"arguments\\\"\" ws \":\" ws object ws \"}\" ws \"").append(ToolProtocol.CALL_CLOSE).append("\"\n")
             append("name ::= ").append(nameAlternatives).append('\n')
+            append(JSON_RULES)
+            append("ws ::= [ \\t\\n\\r]{0,").append(MAX_WS).append("}\n")
+        }
+    }
+
+    private fun buildWithShort(names: List<String>, short: Map<String, Pair<String, Int>>, maxCalls: Int): String {
+        fun key(name: String) = "\"\\\"$name\\\"\" ws \":\" ws "
+        val kinds = (if (names.isEmpty()) emptyList() else listOf("any")) + short.keys.indices.map { "short$it" }
+        return buildString {
+            append("root ::= call (ws call){0,").append((maxCalls - 1).coerceIn(0, 15)).append("} ws\n")
+            append("call ::= \"").append(ToolProtocol.CALL_OPEN).append("\" ws \"{\" ws ").append(key("name"))
+            append("( ").append(kinds.joinToString(" | ")).append(" ) ws \"}\" ws \"").append(ToolProtocol.CALL_CLOSE).append("\"\n")
+            if (names.isNotEmpty()) {
+                append("any ::= name ws \",\" ws ").append(key("arguments")).append("object\n")
+                append("name ::= ").append(names.joinToString(" | ") { "\"\\\"$it\\\"\"" }).append('\n')
+            }
+            short.entries.forEachIndexed { i, (tool, arg) ->
+                append("short$i ::= \"\\\"$tool\\\"\" ws \",\" ws ").append(key("arguments")).append("\"{\" ws ").append(key(arg.first))
+                append("\"\\\"\" char{1,").append(arg.second).append("} \"\\\"\" ws \"}\"\n")
+            }
             append(JSON_RULES)
             append("ws ::= [ \\t\\n\\r]{0,").append(MAX_WS).append("}\n")
         }
