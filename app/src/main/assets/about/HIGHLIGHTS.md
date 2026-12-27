@@ -1,4 +1,5 @@
 December 2026
+• 8.26: Server models and big brother: "Choose model" lists the models the server offers, no more typing names.
 • 8.25: Gemini and other cloud services also work as the model of a chat (server models). Big brother has rules for when to ask: only on request, for hard questions, or for every knowledge question.
 • 8.24: Big brother has a list of its own with a Test button, shows live what happens, and gives up on a silent server after 30 seconds.
 • 8.23: Big brother – the model may ask a larger one (your PC or a cloud service) when a question is too hard for it; if one has reached its limit, the next one is asked. Settings → Web search.

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bigmoe.onedge.OnEdgeApplication
 import com.bigmoe.onedge.core.EngineState
+import com.bigmoe.onedge.core.RemoteModels
 import com.bigmoe.onedge.core.RemoteServer
 import com.bigmoe.onedge.core.WakeOnLan
 import com.bigmoe.onedge.core.t
@@ -146,6 +148,10 @@ internal fun RemoteServerDialog(
                     visualTransformation = PasswordVisualTransformation()
                 )
                 OutlinedTextField(model, { model = it.trim() }, label = { Text("Model name (optional)") }, singleLine = true)
+                ModelChooser(
+                    enabled = url.startsWith("http://") || url.startsWith("https://"),
+                    server = { edited() }, current = model, onPick = { model = it }
+                )
                 if (!bigBrother) OutlinedTextField(
                     ctx, { ctx = it.filter(Char::isDigit) }, label = { Text("Context size (tokens)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -215,6 +221,56 @@ internal fun RemoteServerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+/** Asks the server for its models and offers them for picking, below the Model name field. */
+@Composable
+private fun ModelChooser(enabled: Boolean, server: () -> RemoteServer, current: String, onPick: (String) -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var filter by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    com.bigmoe.onedge.ui.common.Tip("Asks the server which models it offers; tap one to use its name") {
+        OutlinedButton(
+            enabled = enabled && !busy,
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        models = RemoteModels.list(server())
+                        filter = ""
+                    } catch (e: RemoteModels.Failure) {
+                        models = emptyList()
+                        error = e.message
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        ) { Text(if (busy) t("Loading…") else t("Choose model")) }
+    }
+    error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+    if (models.isNotEmpty()) {
+        if (models.size > 12) OutlinedTextField(filter, { filter = it }, label = { Text(t("Search models")) }, singleLine = true)
+        val shown = models.filter { it.contains(filter.trim(), ignoreCase = true) }
+        // Scrolls on its own; some services offer hundreds of models, the search finds the rest.
+        Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            shown.take(MAX_SHOWN).forEach { name ->
+                TextButton(onClick = { onPick(name); models = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                    Text((if (name == current) "✓ " else "") + name, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (shown.size > MAX_SHOWN) Text(
+                t("{0} more, use the search", shown.size - MAX_SHOWN),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Most models listed at once in [ModelChooser]. */
+private const val MAX_SHOWN = 60
 
 /** wakeResult while the Wake now test runs. */
 private const val WAKING = "\u0000waking"
