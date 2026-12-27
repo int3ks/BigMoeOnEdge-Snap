@@ -97,6 +97,7 @@ class SettingsViewModel(
     fun updateBigBrotherEnabled(v: Boolean) = launch { dataStore.updateBigBrotherEnabled(v) }
     fun updateBigBrotherServerIds(v: List<String>) = launch { dataStore.updateBigBrotherServerIds(v) }
     fun updateBigBrotherAnswerChars(v: Int) = launch { dataStore.updateBigBrotherAnswerChars(v) }
+    fun updateBigBrotherWhen(v: com.bigmoe.onedge.tools.BigBrotherWhen) = launch { dataStore.updateBigBrotherWhen(v) }
     fun updateBraveApiKey(v: String) = launch { dataStore.updateBraveApiKey(v.trim()) }
     fun updateSearxngUrl(v: String) = launch { dataStore.updateSearxngUrl(v.trim()) }
     fun updateToolsFilesEnabled(v: Boolean) = launch { dataStore.updateToolsFilesEnabled(v) }

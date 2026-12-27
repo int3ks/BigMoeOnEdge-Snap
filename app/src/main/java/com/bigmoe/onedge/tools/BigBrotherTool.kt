@@ -8,6 +8,20 @@ import java.util.concurrent.ConcurrentHashMap
 const val BIG_BROTHER_TOOL_NAME = "ask_big_brother"
 
 /**
+ * When the model is to ask (Settings → Web search → When to ask). The rules name occasions: a small model does not
+ * notice that a question is too hard for it, and would always follow "do not call a tool when you can answer directly".
+ */
+enum class BigBrotherWhen(internal val rule: String) {
+    ON_REQUEST("Only when the user tells you to ask it (\"big brother\", \"großer Bruder\")."),
+    HARD("Call it BEFORE you answer, even if you think you know, for: exact facts (people, dates, places, works, technical data), " +
+        "maths or logic with several steps, medicine, law, engineering, and when the user doubts your answer or tells you to ask. $NOT_FOR"),
+    KNOWLEDGE("Call it BEFORE you answer every question about facts, knowledge, maths, logic or code, even if you think you know; " +
+        "when in doubt, ask. $NOT_FOR")
+}
+
+private const val NOT_FOR = "Not for small talk, creative writing, opinions, translating or rewording, nor for news, weather or prices."
+
+/**
  * ask_big_brother: the loaded model asks a larger one behind an OpenAI-compatible API (Settings → Web search → Big
  * brother). Those servers have a list of their own (AppContainer.bigBrotherStore); the server models of the Models page
  * are not used, so nobody's PC is asked, let alone woken, unless it was entered there on purpose.
@@ -17,7 +31,8 @@ const val BIG_BROTHER_TOOL_NAME = "ask_big_brother"
  * is written, see ToolGrammar) and an answer of a few words to a short paragraph back ([maxAnswerChars], cut if longer).
  * Several servers can be chosen: they are asked in that order until one answers, so a used-up free limit moves on to the
  * next. One that reported its limit or did not answer is tried last for a while ([pausedUntil]).
- * AgentController asks the user first (like for the web) and syncs [serverIds], [answeringPath] and [maxAnswerChars].
+ * AgentController asks the user first (like for the web) and syncs [serverIds], [answeringPath],
+ * [maxAnswerChars] and [whenToAsk].
  */
 class BigBrotherTool(private val serverOf: (String) -> RemoteServer?) : Tool {
 
@@ -27,6 +42,9 @@ class BigBrotherTool(private val serverOf: (String) -> RemoteServer?) : Tool {
     @Volatile var answeringPath: String? = null
     /** Length asked of the larger model (Settings → Web search → Answer length). */
     @Volatile var maxAnswerChars: Int = DEFAULT_ANSWER_CHARS
+
+    /** When the model is told to ask; part of the system prompt. */
+    @Volatile var whenToAsk: BigBrotherWhen = BigBrotherWhen.HARD
 
     /** Until when a server goes last. The whole entry is the key: after an edit (new API key, ...) it starts afresh. */
     private val pausedUntil = ConcurrentHashMap<RemoteServer, Long>()
@@ -41,9 +59,8 @@ class BigBrotherTool(private val serverOf: (String) -> RemoteServer?) : Tool {
     override val name = BIG_BROTHER_TOOL_NAME
     override val category = ToolCategory.WEB
     override val parallelSafe = true
-    override val description =
-        "Ask a much larger AI model instead of guessing when a question is too hard for you. It cannot see this chat, " +
-            "has no web access and knows no recent events."
+    override val description: String
+        get() = "Ask a much larger AI model (cannot see this chat, no web access, knows no recent events). ${whenToAsk.rule}"
     override val parametersSchema = toolSchema(
         listOf(
             Triple("question", "string", "ONE short sentence with every fact needed to answer it")

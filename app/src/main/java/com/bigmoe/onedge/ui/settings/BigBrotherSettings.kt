@@ -28,6 +28,7 @@ import com.bigmoe.onedge.core.RemoteServer
 import com.bigmoe.onedge.core.t
 import com.bigmoe.onedge.data.local.datastore.EngineSettings
 import com.bigmoe.onedge.tools.BigBrotherClient
+import com.bigmoe.onedge.tools.BigBrotherWhen
 import com.bigmoe.onedge.tools.ServerFailure
 import com.bigmoe.onedge.ui.common.Tip
 import com.bigmoe.onedge.ui.models.RemoteServerDialog
@@ -105,6 +106,18 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
             Tip("Add a larger model: address, API key and model name") {
                 OutlinedButton(onClick = { editing = RemoteServer(name = "Big brother", baseUrl = "https://") }) { Text(t("Add larger model")) }
             }
+            Tip("On which occasions the model on this device is told to ask the larger one") {
+                ChoiceSetting(
+                    "When to ask",
+                    listOf(
+                        BigBrotherWhen.ON_REQUEST to "Only when I say so",
+                        BigBrotherWhen.HARD to "Hard questions",
+                        BigBrotherWhen.KNOWLEDGE to "Every knowledge question"
+                    ),
+                    selected = settings.bigBrotherWhen
+                ) { viewModel.updateBigBrotherWhen(it) }
+            }
+            Hint("Hard questions: exact facts, maths and logic with several steps, medicine, law, engineering, and when you doubt an answer. Small talk, creative writing and translations stay on the device; news, weather and prices are for the web search. Small models do not always follow this; you can still write \"ask your big brother\".")
             Tip("How much the larger model may answer; the model on this device has to read all of it") {
                 ChoiceSetting(
                     "Answer length",

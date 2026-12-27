@@ -230,6 +230,8 @@ data class EngineSettings(
     val bigBrotherServerIds: List<String> = emptyList(),
     /** Length asked of its answer, in characters. The local model has to read all of it, so it is short. */
     val bigBrotherAnswerChars: Int = 250,
+    /** On which occasions the model is told to ask it. */
+    val bigBrotherWhen: com.bigmoe.onedge.tools.BigBrotherWhen = com.bigmoe.onedge.tools.BigBrotherWhen.HARD,
     val toolsFilesEnabled: Boolean = false,
     val toolsCodeEnabled: Boolean = false,
     /** Offline helpers: date/time, calculator, unit converter, random numbers, device status. */
@@ -481,6 +483,7 @@ class EngineSettingsDataStore(private val context: Context) {
         val BIG_BROTHER = booleanPreferencesKey("big_brother_enabled")
         val BIG_BROTHER_SERVER = stringPreferencesKey("big_brother_server_id")
         val BIG_BROTHER_CHARS = intPreferencesKey("big_brother_answer_chars")
+        val BIG_BROTHER_WHEN = stringPreferencesKey("big_brother_when")
         val TOOLS_FILES = booleanPreferencesKey("tools_files")
         val TOOLS_CODE = booleanPreferencesKey("tools_code")
         val TOOLS_UTILITIES = booleanPreferencesKey("tools_utilities")
@@ -600,6 +603,7 @@ class EngineSettingsDataStore(private val context: Context) {
             bigBrotherEnabled = p[Keys.BIG_BROTHER] ?: d.bigBrotherEnabled,
             bigBrotherServerIds = p[Keys.BIG_BROTHER_SERVER]?.split(',')?.filter { it.isNotBlank() } ?: d.bigBrotherServerIds,
             bigBrotherAnswerChars = p[Keys.BIG_BROTHER_CHARS] ?: d.bigBrotherAnswerChars,
+            bigBrotherWhen = enumOrDefault(p[Keys.BIG_BROTHER_WHEN], d.bigBrotherWhen),
             toolsFilesEnabled = p[Keys.TOOLS_FILES] ?: d.toolsFilesEnabled,
             toolsCodeEnabled = p[Keys.TOOLS_CODE] ?: d.toolsCodeEnabled,
             toolsUtilitiesEnabled = p[Keys.TOOLS_UTILITIES] ?: d.toolsUtilitiesEnabled,
@@ -805,6 +809,7 @@ class EngineSettingsDataStore(private val context: Context) {
     suspend fun updateBigBrotherEnabled(v: Boolean) = set(Keys.BIG_BROTHER, v)
     suspend fun updateBigBrotherServerIds(v: List<String>) = set(Keys.BIG_BROTHER_SERVER, v.distinct().joinToString(","))
     suspend fun updateBigBrotherAnswerChars(v: Int) = set(Keys.BIG_BROTHER_CHARS, v)
+    suspend fun updateBigBrotherWhen(v: com.bigmoe.onedge.tools.BigBrotherWhen) = set(Keys.BIG_BROTHER_WHEN, v.name)
     suspend fun updateToolsFilesEnabled(v: Boolean) = set(Keys.TOOLS_FILES, v)
     suspend fun updateToolsCodeEnabled(v: Boolean) = set(Keys.TOOLS_CODE, v)
     suspend fun updateToolsUtilitiesEnabled(v: Boolean) = set(Keys.TOOLS_UTILITIES, v)

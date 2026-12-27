@@ -173,6 +173,16 @@ class BigBrotherToolTest {
     }
 
     @Test
+    fun theDescriptionNamesTheOccasions() {
+        val tool = tool()
+        assertTrue(tool.description, tool.description.contains("BEFORE you answer") && tool.description.contains("exact facts"))
+        tool.whenToAsk = BigBrotherWhen.ON_REQUEST
+        assertTrue(tool.description, tool.description.contains("Only when the user tells you") && !tool.description.contains("BEFORE"))
+        // Read by a slow model with every new chat.
+        BigBrotherWhen.entries.forEach { tool.whenToAsk = it; assertTrue("${it.name} ${tool.description.length}", tool.description.length < 520) }
+    }
+
+    @Test
     fun baseUrlKeepsTheVersionItNames() {
         fun url(base: String) = RemoteServer(name = "s", baseUrl = base).endpoint("models")
         assertEquals("http://pc:8080/v1/models", url("http://pc:8080"))

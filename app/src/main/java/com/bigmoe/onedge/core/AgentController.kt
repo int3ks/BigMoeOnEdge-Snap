@@ -175,6 +175,7 @@ class AgentController(
         brother?.serverIds = settings.bigBrotherServerIds
         brother?.answeringPath = engineController.loadedModel()?.path
         brother?.maxAnswerChars = settings.bigBrotherAnswerChars
+        brother?.whenToAsk = settings.bigBrotherWhen
         val brotherServers = brother?.servers().orEmpty()
         val registered = toolManager.toolNames().let { if (brotherServers.isNotEmpty()) it else it - BIG_BROTHER_TOOL_NAME }
         val switchedOn = enabledToolNames(settings, registered, toolManager.externalToolNames())

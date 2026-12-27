@@ -18,7 +18,7 @@ Moved out of CLAUDE.md to save tokens. CHANGELOG.md "Snap fork" section has the 
   While on, `AgentController.askForWeb` asks before the first web access of a message unless the model asked first.
 * **Big brother** (`tools/BigBrotherTool.kt`, `ui/settings/BigBrotherSettings.kt`): `ask_big_brother(question)` sends
   exactly that sentence (max. 240 characters, `ToolGrammar.shortArgs`; answer length `bigBrotherAnswerChars`) to a larger model (`BigBrotherClient`, streamed) from a list of its own
-  (`AppContainer.bigBrotherStore`, not the Models page's; order in `bigBrotherServerIds`, asked until one answers, never woken). Part of the web tools (globe button plus
+  (`AppContainer.bigBrotherStore`, not the Models page's; order in `bigBrotherServerIds`, asked until one answers, never woken); occasions in `BigBrotherWhen`. Part of the web tools (globe button plus
   `bigBrotherEnabled`), own permission question with the text (`AgentController.askForBrother`, same switch as the web), max. 2 per message.
 * **Guess ahead** (MTP / n-gram) works with any temperature (verify by drawing). Mode is **per model** on its card
   (`.model-options.properties` `<model>.spec`, `EngineController.specProvider`); default mode and tuning in
