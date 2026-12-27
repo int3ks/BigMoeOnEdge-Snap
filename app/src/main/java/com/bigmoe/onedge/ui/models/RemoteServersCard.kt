@@ -226,11 +226,13 @@ internal fun RemoteServerDialog(
 @Composable
 private fun ModelChooser(enabled: Boolean, server: () -> RemoteServer, current: String, onPick: (String) -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var models by remember { mutableStateOf<List<RemoteModels.Usable>>(emptyList()) }
+    /** "7/22" while the models are tested. */
+    var tested by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    com.bigmoe.onedge.ui.common.Tip("Asks the server which models it offers; tap one to use its name") {
+    com.bigmoe.onedge.ui.common.Tip("Asks the server which models it offers; Google's are tested with one tiny request each, so only usable ones appear") {
         OutlinedButton(
             enabled = enabled && !busy,
             onClick = {
@@ -238,27 +240,46 @@ private fun ModelChooser(enabled: Boolean, server: () -> RemoteServer, current: 
                 error = null
                 scope.launch {
                     try {
-                        models = RemoteModels.list(server())
+                        val s = server()
                         filter = ""
+                        models = emptyList()
+                        val names = RemoteModels.list(s)
+                        if (!RemoteModels.testsModels(s)) models = names.map { RemoteModels.Usable(it, null) }
+                        else {
+                            var done = 0
+                            tested = "0/${names.size}"
+                            RemoteModels.test(s, names) { r ->
+                                done++
+                                tested = "$done/${names.size}"
+                                // The quickest first, those that cannot answer right now last.
+                                if (r != null) models = (models + r).sortedBy { it.ms ?: Long.MAX_VALUE }
+                            }
+                            if (models.isEmpty()) error = t("None of the models can be used with this key.")
+                        }
                     } catch (e: RemoteModels.Failure) {
                         models = emptyList()
                         error = e.message
                     } finally {
                         busy = false
+                        tested = null
                     }
                 }
             }
-        ) { Text(if (busy) t("Loading…") else t("Choose model")) }
+        ) { Text(tested?.let { t("Testing models {0}…", it) } ?: if (busy) t("Loading…") else t("Choose model")) }
     }
     error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
     if (models.isNotEmpty()) {
         if (models.size > 12) OutlinedTextField(filter, { filter = it }, label = { Text(t("Search models")) }, singleLine = true)
-        val shown = models.filter { it.contains(filter.trim(), ignoreCase = true) }
+        val shown = models.filter { it.name.contains(filter.trim(), ignoreCase = true) }
         // Scrolls on its own; some services offer hundreds of models, the search finds the rest.
         Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-            shown.take(MAX_SHOWN).forEach { name ->
-                TextButton(onClick = { onPick(name); models = emptyList() }, modifier = Modifier.fillMaxWidth()) {
-                    Text((if (name == current) "✓ " else "") + name, modifier = Modifier.fillMaxWidth())
+            shown.take(MAX_SHOWN).forEach { m ->
+                TextButton(enabled = !busy, onClick = { onPick(m.name); models = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                    val extra = m.note ?: m.ms?.let { "%.1f s".format(it / 1000.0) }
+                    Text(
+                        (if (m.name == current) "✓ " else "") + m.name + (extra?.let { " · $it" } ?: ""),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
             if (shown.size > MAX_SHOWN) Text(

@@ -29,6 +29,35 @@ class RemoteModelsTest {
     }
 
     @Test
+    fun onlyModelsThatAnswerOrWillLaterAreListed() = runBlocking {
+        val replies = mapOf(
+            "good" to (200 to "{}"),
+            "retired" to (404 to """[{"error":{"message":"This model is no longer available to new users."}}]"""),
+            "paid" to (429 to """[{"error":{"message":"Quota exceeded for metric: free_tier_requests, limit: 0, model: paid"}}]"""),
+            "full" to (429 to """[{"error":{"message":"Quota exceeded, limit: 20"}}]"""),
+            "busy" to (503 to "{}")
+        )
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            val o = org.json.JSONObject(ex.requestBody.readBytes().toString(Charsets.UTF_8))
+            val (code, text) = replies.getValue(o.getString("model"))
+            ex.sendResponseHeaders(code, text.length.toLong())
+            ex.responseBody.use { it.write(text.toByteArray()) }
+        }
+        server.start()
+        try {
+            val results = ArrayList<RemoteModels.Usable?>()
+            RemoteModels.test(RemoteServer(name = "S", baseUrl = "http://127.0.0.1:${server.address.port}"), replies.keys.toList()) { results.add(it) }
+            assertEquals("one result per model", 5, results.size)
+            assertEquals(listOf("busy", "full", "good"), results.filterNotNull().map { it.name }.sorted())
+            assertEquals(listOf("good"), results.filterNotNull().filter { it.ms != null }.map { it.name })
+        } finally {
+            server.stop(0)
+        }
+        assertTrue(!RemoteModels.testsModels(RemoteServer(name = "PC", baseUrl = "http://192.168.1.20:8080")))
+    }
+
+    @Test
     fun asksTheServerWithTheKeyAndNamesAFailure() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { ex ->

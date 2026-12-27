@@ -176,12 +176,12 @@ object BigBrotherClient {
         return visible(textOf(message, "content")).ifEmpty { null }
     }
 
-    internal fun httpError(code: Int, body: String): String {
+    internal fun httpError(code: Int, body: String, maxDetail: Int = 120): String {
         // {"error": {"message": ..}}; Google wraps the same object in an array.
         val root = runCatching { JSONTokener(body).nextValue() }.getOrNull()
         val o = root as? JSONObject ?: (root as? JSONArray)?.optJSONObject(0)
         val detail = (o?.optJSONObject("error")?.optString("message") ?: o?.optString("error")).orEmpty()
-            .ifBlank { body }.replace(Regex("\\s+"), " ").trim().take(120)
+            .ifBlank { body }.replace(Regex("\\s+"), " ").trim().take(maxDetail)
         val what = when {
             // Google answers a wrong key with 400.
             code == 401 || code == 403 || (code == 400 && detail.contains("API key", ignoreCase = true)) -> t("API key refused (HTTP {0})", code)

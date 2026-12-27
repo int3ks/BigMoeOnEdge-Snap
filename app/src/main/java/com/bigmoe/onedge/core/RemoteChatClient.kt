@@ -80,7 +80,7 @@ class RemoteChatClient(private val ioDispatcher: CoroutineDispatcher = Dispatche
                 // Cloud APIs refuse fields they do not know: leave those out, also in the next requests to this model.
                 val unknown = if (code == 400 || code == 422) refusedFields(body, text) else emptySet()
                 if (unknown.isEmpty() || retries++ >= MAX_RETRIES || stopRequested) {
-                    emit(finished(false, false, "Server: " + com.bigmoe.onedge.tools.BigBrotherClient.httpError(code, text), answer, reasoning, 0, 0, 0.0, 0.0))
+                    emit(finished(false, false, "Server: " + com.bigmoe.onedge.tools.BigBrotherClient.httpError(code, text, 400), answer, reasoning, 0, 0, 0.0, 0.0))
                     return@flow
                 }
                 unknown.forEach { dropField(body, it) }
