@@ -38,7 +38,7 @@ class BigBrotherTool(private val serverOf: (String) -> RemoteServer?) : Tool {
 
     /** Ids of the chosen servers, in the order they are asked. */
     @Volatile var serverIds: List<String> = emptyList()
-    /** Path of the loaded model: when it is a server model itself, it is not asked for help. */
+    /** Path of the loaded model: only a model on this device gets help, a server model is a big one itself. */
     @Volatile var answeringPath: String? = null
     /** Length asked of the larger model (Settings → Web search → Answer length). */
     @Volatile var maxAnswerChars: Int = DEFAULT_ANSWER_CHARS
@@ -49,8 +49,9 @@ class BigBrotherTool(private val serverOf: (String) -> RemoteServer?) : Tool {
     /** Until when a server goes last. The whole entry is the key: after an edit (new API key, ...) it starts afresh. */
     private val pausedUntil = ConcurrentHashMap<RemoteServer, Long>()
 
-    /** The chosen servers that still exist, in their order; empty = nobody to ask. */
-    fun servers(): List<RemoteServer> = serverIds.distinct().mapNotNull(serverOf).filter { it.path != answeringPath }
+    /** The chosen servers that still exist, in their order; empty = nobody to ask, or a server model is answering. */
+    fun servers(): List<RemoteServer> =
+        if (RemoteServer.isRemotePath(answeringPath)) emptyList() else serverIds.distinct().mapNotNull(serverOf)
 
     /** [servers] with the paused ones at the end: still tried, in case nobody else answers. */
     internal fun askOrder(now: Long = System.currentTimeMillis()): List<RemoteServer> =

@@ -170,7 +170,7 @@ class AgentController(
         val searchOn = settings.isWebSearchEnabled && toolManager.getTool("web_search") != null
         val alwaysSearch = searchOn && settings.webSearchMode == WebSearchMode.ALWAYS
         toolManager.syncExternalTools(settings.externalToolsJson)
-        // The big brother is only offered when one of its server models exists and is not the one that is answering.
+        // The big brother is only offered to a model on this device, and when one of its servers exists.
         val brother = toolManager.getTool(BIG_BROTHER_TOOL_NAME) as? BigBrotherTool
         brother?.serverIds = settings.bigBrotherServerIds
         brother?.answeringPath = engineController.loadedModel()?.path

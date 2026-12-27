@@ -106,8 +106,11 @@ class BigBrotherToolTest {
         status = 401
         val none = errorOf { tool.execute(args("q")) }
         assertTrue(none, none.contains("Full: limit") && none.contains("Next: API key refused") && none.contains("own knowledge"))
-        tool.answeringPath = all.getValue("b").path
-        assertEquals(listOf("Full"), tool.servers().map { it.name })
+        // Only a model on the device gets help, no server model.
+        tool.answeringPath = "/storage/emulated/0/Models/x.gguf"
+        assertEquals(listOf("Full", "Next"), tool.servers().map { it.name })
+        tool.answeringPath = RemoteServer(name = "Other", baseUrl = base).path
+        assertTrue(tool.servers().isEmpty())
     }
 
     @Test

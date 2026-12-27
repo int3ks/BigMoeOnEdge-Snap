@@ -2,6 +2,7 @@
 
 ## Snap fork
 
+- **Big brother only for models on the device** (8.28). A server model (Gemini, the PC) as the chat's model no longer gets `ask_big_brother`: it is a big one itself.
 - **Choose model shows only Google models that work** (8.27). Google also lists retired models and ones an account may not use. Each one now gets a request for a single token, five at a time (`RemoteModels.test`); the list shows those that answered with their time, the quickest first, then those that are overloaded or at their limit right now. Other servers are not tested: a PC would load every model for it. Errors in the chat show more of the server's text.
 - **Server models: choose the model from a list** (8.26). "Choose model" below the model name asks the server which models it offers (`core/RemoteModels.kt`, `GET /models`), for the server models and the big brother; models that are clearly not for chat (embeddings, images, speech) are left out, long lists get a search field.
 - **Big brother: rules for when to ask** (8.25; Settings → Web search → When to ask). The model was only told to ask "when a question is too hard", which a small model never notices, so it had to be told each time. Now the tool names the occasions (`BigBrotherWhen`): only on request, hard questions (default: exact facts, multi-step maths and logic, medicine, law, engineering, a doubted answer) or every knowledge question; never small talk, creative writing, translating, news, weather or prices.

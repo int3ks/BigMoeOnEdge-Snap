@@ -67,7 +67,7 @@ internal fun BigBrotherSettings(settings: EngineSettings, viewModel: SettingsVie
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SwitchRow(
             "Big brother: ask a larger model",
-            "While web search is on, the model may ask a larger model when a question is too hard for it. It decides itself when to ask and puts what matters into one sentence.",
+            "While web search is on, a model on this device may ask a larger model when a question is too hard for it. It decides itself when to ask and puts what matters into one sentence.",
             settings.bigBrotherEnabled
         ) { viewModel.updateBigBrotherEnabled(it) }
         if (settings.bigBrotherEnabled) {
